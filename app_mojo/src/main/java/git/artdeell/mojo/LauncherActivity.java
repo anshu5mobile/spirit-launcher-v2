@@ -172,9 +172,19 @@ public class LauncherActivity extends BaseActivity {
         return false;
     }
 
+    /** Applies the launcher screen layout choice from Settings: portrait, landscape or auto (follow the phone) */
+    private void applyLayoutMode() {
+        String mode = git.artdeell.mojo.prefs.LauncherPreferences.DEFAULT_PREF.getString("spiritLayoutMode", "auto");
+        int wanted = "portrait".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : "landscape".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if(getRequestedOrientation() != wanted) setRequestedOrientation(wanted);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyLayoutMode();
         setContentView(R.layout.activity_mojo_ui);
         MoJsonDownloader.prepareSubstitutionMap(getAssets());
 
@@ -224,6 +234,7 @@ public class LauncherActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyLayoutMode();
         ContextExecutor.setActivity(this);
         InstanceInstaller.postInstallCheck(this);
     }

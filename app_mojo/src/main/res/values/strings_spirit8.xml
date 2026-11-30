@@ -74,4 +74,19 @@
     <string name="spirit_perf_gc_verdict_full">The game ran out of memory %1$d times and froze to clean everything up. That is the usual cause of lag at 20-40 FPS. Give it more RAM, or turn off some mods.</string>
     <string name="spirit_perf_gc_verdict_bad">Some freezes were longer than 100 ms, or the game froze a lot. More RAM or fewer mods helps.</string>
     <string name="spirit_perf_gc_verdict_ok">Memory clean-ups were short, so the stutter probably comes from somewhere else (drawing, mods or heat).</string>
+    <string name="spirit_layout_mode_title">Launcher screen layout</string>
+    <string name="spirit_layout_mode_summary">Portrait, Landscape or Auto (follows the phone)</string>
+    <string name="spirit_layout_portrait">Portrait</string>
+    <string name="spirit_layout_landscape">Landscape</string>
+    <string name="spirit_layout_auto">Auto</string>
+    <string-array name="spirit_layout_mode_names">
+        <item>@string/spirit_layout_auto</item>
+        <item>@string/spirit_layout_portrait</item>
+        <item>@string/spirit_layout_landscape</item>
+    </string-array>
+    <string-array name="spirit_layout_mode_values">
+        <item>auto</item>
+        <item>portrait</item>
+        <item>landscape</item>
+    </string-array>
 </resources>
