@@ -132,9 +132,15 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
 
         AsyncAssetManager.extractDefaultSettings(this, instance.getGameDirectory());
         MCOptionUtils.load(instance.getGameDirectory().getAbsolutePath());
-        if(LauncherPreferences.DEFAULT_PREF.getBoolean(QuickSettingSideDialog.PREF_PERF_MODE, false)) {
+        // Performance mode writes its distances and effects ONCE, when it is switched on. Doing it at every start would
+        // undo what the player later set in the game's video settings (render distance etc.).
+        long perfEpoch = LauncherPreferences.DEFAULT_PREF.getLong("spiritPerfEpoch", 0);
+        String perfDoneKey = "spiritPerfDone_" + Integer.toHexString(instance.getGameDirectory().getAbsolutePath().hashCode());
+        if(perfEpoch != 0 && LauncherPreferences.DEFAULT_PREF.getBoolean(QuickSettingSideDialog.PREF_PERF_MODE, false)
+                && LauncherPreferences.DEFAULT_PREF.getLong(perfDoneKey, 0) != perfEpoch) {
             // Performance mode: shorter entity/simulation distance and lighter effects, so TNT, minecarts and mobs cost less
             try {
+                LauncherPreferences.DEFAULT_PREF.edit().putLong(perfDoneKey, perfEpoch).apply();
                 git.artdeell.mojo.perf.DeviceInfo device = git.artdeell.mojo.perf.DeviceInfo.read(this);
                 git.artdeell.mojo.perf.OptionsFile.apply(new File(instance.getGameDirectory(), "options.txt"),
                         git.artdeell.mojo.perf.PerfProfile.PERFORMANCE.options(device));

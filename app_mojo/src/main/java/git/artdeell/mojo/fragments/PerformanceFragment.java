@@ -24,6 +24,7 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.browse.BrowseTarget;
 import git.artdeell.mojo.perf.DeviceInfo;
 import git.artdeell.mojo.perf.OptionsFile;
+import git.artdeell.mojo.perf.PerfPlan;
 import git.artdeell.mojo.perf.PerfProfile;
 import git.artdeell.mojo.prefs.LauncherPreferences;
 import git.artdeell.mojo.utils.SpiritScreen;
@@ -248,9 +249,13 @@ public class PerformanceFragment extends Fragment {
             row.addView(button(getString(R.string.spirit_perf_apply), false, v -> confirmApply(p)));
             profiles.addView(row);
         }
-        TextView custom = text(getString(R.string.spirit_perf_custom), 12, DIM, false);
-        custom.setPadding(0, dp(8), 0, 0);
-        profiles.addView(custom);
+        LinearLayout own = new LinearLayout(requireContext());
+        own.setOrientation(LinearLayout.VERTICAL);
+        own.setPadding(0, dp(8), 0, dp(4));
+        own.addView(text(getString(R.string.spirit_perf_custom_title), 15, TEXT, true));
+        own.addView(text(getString(R.string.spirit_perf_custom), 12, DIM, false));
+        own.addView(button(getString(R.string.spirit_perf_custom_open), false, v -> openCustom()));
+        profiles.addView(own);
         mBody.addView(profiles);
 
         // --- current setup
@@ -305,20 +310,58 @@ public class PerformanceFragment extends Fragment {
     private void confirmApply(final PerfProfile profile) {
         final DeviceInfo d = mDevice;
         if(d == null) return;
+        confirmPlan(profileName(profile), PerfPlan.of(profile, d));
+    }
+
+    /** Shows exactly what will change (current value -> new value) and lets the player keep some of their own settings */
+    private void confirmPlan(String title, final PerfPlan base) {
         if(mTarget == null) {
             git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_browse_no_instance, Toast.LENGTH_LONG).show();
             return;
         }
-        String msg = getString(R.string.spirit_perf_confirm, mTarget.instanceName, profile.ramMb(d), profile.resolutionPercent(d));
+        final File options = new File(mTarget.gameDir, "options.txt");
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        final android.widget.CheckBox keepDistance = new android.widget.CheckBox(requireContext());
+        keepDistance.setText(R.string.spirit_perf_keep_distance);
+        final android.widget.CheckBox keepFps = new android.widget.CheckBox(requireContext());
+        keepFps.setText(R.string.spirit_perf_keep_fps);
+        final TextView preview = text("", 12, DIM, false);
+        preview.setTypeface(Typeface.MONOSPACE);
+        box.addView(keepDistance);
+        box.addView(keepFps);
+        TextView head = text(getString(R.string.spirit_perf_will_change, base.ramMb, base.resolutionPercent), 13, TEXT, false);
+        head.setPadding(0, dp(10), 0, dp(4));
+        box.addView(head);
+        box.addView(preview);
+        final Runnable refresh = () -> {
+            PerfPlan p = filtered(base, keepDistance.isChecked(), keepFps.isChecked());
+            List<String> diff = OptionsFile.preview(options, p.options);
+            preview.setText(diff.isEmpty() ? getString(R.string.spirit_perf_nothing) : android.text.TextUtils.join("\n", diff));
+        };
+        keepDistance.setOnCheckedChangeListener((c, on) -> refresh.run());
+        keepFps.setOnCheckedChangeListener((c, on) -> refresh.run());
+        refresh.run();
+        ScrollView sv = new ScrollView(requireContext());
+        sv.addView(box);
         new AlertDialog.Builder(requireContext())
-                .setTitle(profileName(profile))
-                .setMessage(msg)
+                .setTitle(title)
+                .setView(sv)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.spirit_perf_apply, (dialog, w) -> apply(profile))
+                .setPositiveButton(R.string.spirit_perf_apply, (dialog, w) ->
+                        apply(filtered(base, keepDistance.isChecked(), keepFps.isChecked())))
                 .show();
     }
 
-    private void apply(final PerfProfile profile) {
+    private PerfPlan filtered(PerfPlan base, boolean keepDistance, boolean keepFps) {
+        PerfPlan p = new PerfPlan(new java.util.LinkedHashMap<>(base.options), base.sodium, base.ramMb, base.resolutionPercent);
+        if(keepDistance) p.without(PerfPlan.DISTANCE_KEYS);
+        if(keepFps) p.without(PerfPlan.FPS_KEYS);
+        return p;
+    }
+
+    private void apply(final PerfPlan plan) {
         final DeviceInfo d = mDevice;
         final BrowseTarget target = mTarget;
         if(d == null || target == null) return;
@@ -326,7 +369,7 @@ public class PerformanceFragment extends Fragment {
         MojoApplication.sExecutorService.execute(() -> {
             List<String> changes;
             try {
-                changes = OptionsFile.apply(new File(target.gameDir, "options.txt"), profile.options(d));
+                changes = OptionsFile.apply(new File(target.gameDir, "options.txt"), plan.options);
             } catch (IOException e) {
                 Tools.runOnUiThread(() -> { if(isAdded()) new AlertDialog.Builder(requireContext())
                         .setTitle(R.string.spirit_perf_title)
@@ -336,11 +379,10 @@ public class PerformanceFragment extends Fragment {
             }
             // Sodium Extra: animations, particles, details (only when it is installed and has run once)
             changes.addAll(git.artdeell.mojo.perf.ModConfigFile.applyBooleans(
-                    new File(target.gameDir, "config/sodium-extra-options.json"), profile.sodiumExtra()));
-            int ram = profile.ramMb(d);
+                    new File(target.gameDir, "config/sodium-extra-options.json"), plan.sodium));
             LauncherPreferences.DEFAULT_PREF.edit()
-                    .putInt("allocation", ram)
-                    .putInt("resolutionRatio", profile.resolutionPercent(d))
+                    .putInt("allocation", plan.ramMb)
+                    .putInt("resolutionRatio", plan.resolutionPercent)
                     .apply();
             LauncherPreferences.loadPreferences(app);
             final String summary = changes.isEmpty() ? getString(R.string.spirit_perf_nothing)
@@ -349,12 +391,111 @@ public class PerformanceFragment extends Fragment {
                 if(!isAdded()) return;
                 new AlertDialog.Builder(requireContext())
                         .setTitle(R.string.spirit_perf_applied)
-                        .setMessage(getString(R.string.spirit_perf_applied_d, profile.ramMb(d), profile.resolutionPercent(d)) + "\n\n" + summary)
+                        .setMessage(getString(R.string.spirit_perf_applied_d, plan.ramMb, plan.resolutionPercent) + "\n\n" + summary
+                                + "\n\n" + getString(R.string.spirit_perf_applied_once))
                         .setPositiveButton(android.R.string.ok, null)
                         .show();
                 render();
             });
         });
+    }
+
+    // ---------------------------------------------------------------- custom profile
+
+    private static final String[] PARTICLES = {"0", "1", "2"};
+
+    private int prefInt(String key, int def) {
+        return LauncherPreferences.DEFAULT_PREF.getInt(key, def);
+    }
+
+    private int optInt(String key, int def) {
+        try {
+            String v = mTarget == null ? null : OptionsFile.get(new File(mTarget.gameDir, "options.txt"), key);
+            return v == null ? def : (int) Float.parseFloat(v);
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    /** A slider row: label with the live value, then the bar. Returns the bar. */
+    private android.widget.SeekBar slider(LinearLayout box, String label, final int min, int max, int step, int value, final String unit) {
+        final TextView t = text("", 13, TEXT, false);
+        t.setPadding(0, dp(10), 0, 0);
+        box.addView(t);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(requireContext());
+        final int steps = (max - min) / step;
+        bar.setMax(steps);
+        bar.setProgress(Math.max(0, Math.min(steps, (value - min) / step)));
+        bar.getProgressDrawable().setColorFilter(LIME, android.graphics.PorterDuff.Mode.SRC_IN);
+        bar.getThumb().setColorFilter(LIME, android.graphics.PorterDuff.Mode.SRC_IN);
+        final String l = label;
+        final int st = step;
+        final Runnable upd = () -> t.setText(l + ": " + (min + bar.getProgress() * st) + unit);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int p, boolean u) { upd.run(); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        });
+        upd.run();
+        box.addView(bar);
+        bar.setTag(new int[]{min, step});
+        return bar;
+    }
+
+    private int val(android.widget.SeekBar bar) {
+        int[] t = (int[]) bar.getTag();
+        return t[0] + bar.getProgress() * t[1];
+    }
+
+    /** Own settings: the player picks every value, starting from what the game has now */
+    private void openCustom() {
+        final DeviceInfo d = mDevice;
+        if(d == null) return;
+        final PerfPlan basis = PerfPlan.of(PerfProfile.BALANCED, d);
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), dp(8));
+        int maxRam = Math.max(768, (int) (d.totalRamMb * 0.55) / 64 * 64);
+        final android.widget.SeekBar render = slider(box, getString(R.string.spirit_perf_c_render), 2, 32, 1,
+                optInt("renderDistance", Integer.parseInt(basis.options.get("renderDistance"))), "");
+        final android.widget.SeekBar sim = slider(box, getString(R.string.spirit_perf_c_sim), 5, 32, 1,
+                optInt("simulationDistance", Integer.parseInt(basis.options.get("simulationDistance"))), "");
+        final android.widget.SeekBar fps = slider(box, getString(R.string.spirit_perf_c_fps), 30, 260, 10,
+                optInt("maxFps", Math.round(d.refreshHz)), "");
+        final android.widget.SeekBar res = slider(box, getString(R.string.spirit_perf_c_res), 40, 100, 5,
+                prefInt("resolutionRatio", basis.resolutionPercent), " %");
+        final android.widget.SeekBar ram = slider(box, getString(R.string.spirit_perf_c_ram), 512, maxRam, 64,
+                prefInt("allocation", basis.ramMb), " MB");
+        final android.widget.SeekBar part = slider(box, getString(R.string.spirit_perf_c_particles), 0, 2, 1,
+                optInt("particles", 1), "  (0 all · 1 decreased · 2 minimal)");
+        final android.widget.CheckBox fast = new android.widget.CheckBox(requireContext());
+        fast.setText(R.string.spirit_perf_c_fast);
+        fast.setChecked(optInt("graphicsMode", 0) == 0);
+        box.addView(fast);
+        final android.widget.CheckBox ao = new android.widget.CheckBox(requireContext());
+        ao.setText(R.string.spirit_perf_c_nosmooth);
+        ao.setChecked("false".equals(mTarget == null ? null : OptionsFile.get(new File(mTarget.gameDir, "options.txt"), "ao")));
+        box.addView(ao);
+        ScrollView sv = new ScrollView(requireContext());
+        sv.addView(box);
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.spirit_perf_custom_title)
+                .setView(sv)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.spirit_perf_c_next, (dialog, w) -> {
+                    java.util.Map<String, String> o = new java.util.LinkedHashMap<>();
+                    o.put("renderDistance", String.valueOf(val(render)));
+                    o.put("simulationDistance", String.valueOf(val(sim)));
+                    o.put("maxFps", String.valueOf(val(fps)));
+                    o.put("particles", PARTICLES[val(part)]);
+                    o.put("graphicsMode", fast.isChecked() ? "0" : "1");
+                    o.put("fancyGraphics", fast.isChecked() ? "false" : "true");
+                    o.put("ao", ao.isChecked() ? "false" : "true");
+                    // Sodium Extra switches stay as they are: only the values the player set are written
+                    confirmPlan(getString(R.string.spirit_perf_custom_title),
+                            new PerfPlan(o, new java.util.LinkedHashMap<>(), val(ram), val(res)));
+                })
+                .show();
     }
 
     private void confirmRestore() {

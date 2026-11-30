@@ -135,7 +135,8 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
             fpsBoost.setChecked(LauncherPreferences.DEFAULT_PREF.getBoolean(PREF_PERF_MODE, false));
             fpsBoost.setOnCheckedChangeListener((b, on) -> {
                 sFpsBoost = on;
-                LauncherPreferences.DEFAULT_PREF.edit().putBoolean(PREF_PERF_MODE, on).apply();
+                LauncherPreferences.DEFAULT_PREF.edit().putBoolean(PREF_PERF_MODE, on)
+                        .putLong("spiritPerfEpoch", on ? System.nanoTime() : 0).apply();
                 onFpsBoosterChanged(on);
             });
         }

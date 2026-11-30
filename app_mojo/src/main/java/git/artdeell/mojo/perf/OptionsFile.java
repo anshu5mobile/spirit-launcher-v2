@@ -15,6 +15,44 @@ import java.util.Map;
 public final class OptionsFile {
     private OptionsFile() {}
 
+    /** The value of one key in options.txt, or null when the file or the key is missing */
+    public static String get(File file, String key) {
+        try {
+            for(String l : readLines(file)) if(l.startsWith(key + ":")) return l.substring(key.length() + 1);
+        } catch (IOException ignored) { /* no file yet */ }
+        return null;
+    }
+
+    /** Same as apply() but writes nothing: the "key: old -> new" lines a call to apply() would produce */
+    public static List<String> preview(File file, Map<String, String> values) {
+        List<String> changes = new ArrayList<>();
+        try {
+            List<String> lines = readLines(file);
+            for(Map.Entry<String, String> e : values.entrySet()) {
+                for(String l : lines) {
+                    if(l.startsWith(e.getKey() + ":")) {
+                        String old = l.substring(e.getKey().length() + 1);
+                        if(!old.equals(e.getValue())) changes.add(e.getKey() + ": " + old + " -> " + e.getValue());
+                        break;
+                    }
+                }
+            }
+        } catch (IOException ignored) { /* nothing to preview */ }
+        return changes;
+    }
+
+    private static List<String> readLines(File file) throws IOException {
+        List<String> lines = new ArrayList<>();
+        try(InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int r;
+            while((r = in.read(buf)) != -1) out.write(buf, 0, r);
+            for(String l : new String(out.toByteArray(), StandardCharsets.UTF_8).split("\r?\n")) lines.add(l);
+        }
+        return lines;
+    }
+
     /** @return the keys that were actually changed, as "key: old -> new" lines */
     public static List<String> apply(File file, Map<String, String> values) throws IOException {
         if(!file.isFile()) throw new IOException("options.txt does not exist yet");

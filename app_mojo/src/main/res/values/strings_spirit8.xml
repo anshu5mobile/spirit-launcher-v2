@@ -89,4 +89,19 @@
         <item>portrait</item>
         <item>landscape</item>
     </string-array>
+    <string name="spirit_perf_keep_distance">Keep my distances (render, simulation, entity)</string>
+    <string name="spirit_perf_keep_fps">Keep my frame rate settings</string>
+    <string name="spirit_perf_will_change">Will be set: RAM %1$d MB, resolution %2$d %%. Game options (now -> new):</string>
+    <string name="spirit_perf_applied_once">This is written once. Changes you make later in the game stay, they are not undone when the launcher or game restarts.</string>
+    <string name="spirit_perf_custom_title">Custom profile</string>
+    <string name="spirit_perf_custom_open">Set my own values</string>
+    <string name="spirit_perf_c_render">Render distance</string>
+    <string name="spirit_perf_c_sim">Simulation distance</string>
+    <string name="spirit_perf_c_fps">Max FPS</string>
+    <string name="spirit_perf_c_res">Resolution scale</string>
+    <string name="spirit_perf_c_ram">RAM for the game</string>
+    <string name="spirit_perf_c_particles">Particles</string>
+    <string name="spirit_perf_c_fast">Fast graphics (less detail, more FPS)</string>
+    <string name="spirit_perf_c_nosmooth">Smooth lighting off (more FPS)</string>
+    <string name="spirit_perf_c_next">Review</string>
 </resources>
