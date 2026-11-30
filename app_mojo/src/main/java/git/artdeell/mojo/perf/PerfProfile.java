@@ -98,4 +98,39 @@ public enum PerfProfile {
         m.put("render_settings.limit_beacon_beam_height", !quality);
         return m;
     }
+
+    /** Config files of the Sodium family (Sodium on Fabric/Quilt, Embeddium on Forge/NeoForge, Rubidium on older Forge) */
+    public static final String[] SODIUM_FILES = {"config/sodium-options.json", "config/embeddium-options.json", "config/rubidium-options.json"};
+
+    /**
+     * Switches of Sodium / Embeddium / Rubidium that save work. They are the same across the family, and only keys the
+     * installed version really has are touched.
+     */
+    public Map<String, Boolean> sodiumCore() {
+        Map<String, Boolean> m = new LinkedHashMap<>();
+        m.put("performance.use_entity_culling", true);
+        m.put("performance.use_fog_occlusion", true);
+        m.put("performance.use_block_face_culling", true);
+        m.put("performance.animate_only_visible_textures", true);
+        m.put("performance.always_defer_chunk_updates_v2", true);
+        m.put("advanced.use_advanced_staging_buffers", true);
+        m.put("quality.enable_vignette", this == QUALITY);
+        return m;
+    }
+
+    /** optionsof.txt of OptiFine (same key:value format). Only keys the file already has, and only of the same kind, are changed. */
+    public Map<String, String> optifine() {
+        boolean low = this == POTATO || this == PERFORMANCE;
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("ofFastRender", String.valueOf(this != QUALITY));
+        m.put("ofFastMath", "true");
+        m.put("ofSmoothFps", "false");
+        m.put("ofSmoothWorld", "true");
+        m.put("ofClouds", this == QUALITY ? "2" : this == BALANCED ? "1" : "3");
+        m.put("ofTrees", low ? "1" : this == BALANCED ? "1" : "2");
+        m.put("ofRain", low ? "1" : "0");
+        m.put("ofAoLevel", low ? "0.0" : this == BALANCED ? "0.5" : "1.0");
+        m.put("ofChunkUpdates", low ? "1" : "1");
+        return m;
+    }
 }

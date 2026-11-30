@@ -32,13 +32,23 @@ public final class OptionsFile {
                 for(String l : lines) {
                     if(l.startsWith(e.getKey() + ":")) {
                         String old = l.substring(e.getKey().length() + 1);
-                        if(!old.equals(e.getValue())) changes.add(e.getKey() + ": " + old + " -> " + e.getValue());
+                        if(!old.equals(e.getValue()) && sameKind(old, e.getValue())) changes.add(e.getKey() + ": " + old + " -> " + e.getValue());
                         break;
                     }
                 }
             }
         } catch (IOException ignored) { /* nothing to preview */ }
         return changes;
+    }
+
+    /** true/false, a number or text: a value is only replaced by one of the same kind, so a key that changed type in another game version is left alone */
+    private static String kind(String v) {
+        if("true".equals(v) || "false".equals(v)) return "bool";
+        try { Double.parseDouble(v); return "num"; } catch (NumberFormatException e) { return "str"; }
+    }
+
+    private static boolean sameKind(String a, String b) {
+        return kind(a).equals(kind(b));
     }
 
     private static List<String> readLines(File file) throws IOException {
@@ -73,7 +83,7 @@ public final class OptionsFile {
                 if(l.startsWith(key + ":")) {
                     found = true;
                     String old = l.substring(key.length() + 1);
-                    if(!old.equals(e.getValue())) {
+                    if(!old.equals(e.getValue()) && sameKind(old, e.getValue())) {
                         lines.set(i, key + ":" + e.getValue());
                         changes.add(key + ": " + old + " -> " + e.getValue());
                     }
@@ -84,7 +94,7 @@ public final class OptionsFile {
         }
         if(changes.isEmpty()) return changes;
         // Keep a copy so the player can go back
-        File backup = new File(file.getParentFile(), "options.txt.spirit-backup");
+        File backup = new File(file.getParentFile(), file.getName() + ".spirit-backup");
         if(!backup.exists()) {
             try(InputStream in = new FileInputStream(file); FileOutputStream out = new FileOutputStream(backup)) {
                 byte[] buf = new byte[8192];

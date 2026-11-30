@@ -25,6 +25,15 @@ public final class ModConfigFile {
 
     /** @return "key: old -> new" lines for what changed; empty when the file does not exist or nothing differed */
     public static List<String> applyBooleans(File file, Map<String, Boolean> values) {
+        return applyBooleans(file, values, true);
+    }
+
+    /** Same without writing anything: what applyBooleans() would change */
+    public static List<String> previewBooleans(File file, Map<String, Boolean> values) {
+        return applyBooleans(file, values, false);
+    }
+
+    private static List<String> applyBooleans(File file, Map<String, Boolean> values, boolean write) {
         List<String> changes = new ArrayList<>();
         if(!file.isFile()) return changes;
         try {
@@ -49,7 +58,7 @@ public final class ModConfigFile {
                     changes.add(path + ": " + cur.getAsBoolean() + " -> " + en.getValue());
                 }
             }
-            if(changes.isEmpty()) return changes;
+            if(changes.isEmpty() || !write) return changes;
             File backup = new File(file.getParentFile(), file.getName() + ".spirit-backup");
             if(!backup.exists()) java.nio.file.Files.copy(file.toPath(), backup.toPath());
             try(OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {

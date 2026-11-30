@@ -24,6 +24,8 @@ public final class BrowseTarget {
     @Nullable public final String loaderName;
     /** Modrinth loader ids that can run mods on this instance (empty for vanilla) */
     public final List<String> loaders;
+    /** The version id of the instance (for example fabric-loader-0.19.3-1.21.11), used to spot OptiFine */
+    @Nullable public String versionId;
 
     private BrowseTarget(File gameDir, String instanceName, @Nullable String mcVersion, @Nullable String loaderName, List<String> loaders) {
         this.gameDir = gameDir;
@@ -60,7 +62,9 @@ public final class BrowseTarget {
             loaders.add("neoforge");
         }
         String name = instance.name != null && !instance.name.trim().isEmpty() ? instance.name : instance.getGameDirectory().getName();
-        return new BrowseTarget(instance.getGameDirectory(), name, mc, info.loader, loaders);
+        BrowseTarget target = new BrowseTarget(instance.getGameDirectory(), name, mc, info.loader, loaders);
+        target.versionId = versionId;
+        return target;
     }
 
     /** True when mods cannot run on this instance (no loader) */

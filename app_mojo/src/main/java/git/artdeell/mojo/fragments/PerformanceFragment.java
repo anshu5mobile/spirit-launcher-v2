@@ -45,6 +45,7 @@ public class PerformanceFragment extends Fragment {
     private LinearLayout mBody;
     @Nullable private DeviceInfo mDevice;
     @Nullable private BrowseTarget mTarget;
+    @Nullable private git.artdeell.mojo.perf.ModSetup mSetup;
 
     @Nullable
     @Override
@@ -86,10 +87,12 @@ public class PerformanceFragment extends Fragment {
             BrowseTarget target = null;
             try { target = BrowseTarget.forSelectedInstance(); } catch (Throwable ignored) { /* no instance selected */ }
             final BrowseTarget t = target;
+            final git.artdeell.mojo.perf.ModSetup setup = t == null ? null : git.artdeell.mojo.perf.ModSetup.read(t.gameDir, t.versionId);
             Tools.runOnUiThread(() -> {
                 if(!isAdded()) return;
                 mDevice = info;
                 mTarget = t;
+                mSetup = setup;
                 render();
             });
         });
@@ -237,6 +240,31 @@ public class PerformanceFragment extends Fragment {
         quick.addView(button(getString(R.string.spirit_perf_quick), true, v -> confirmApply(rec)));
         mBody.addView(quick);
 
+        // --- what is installed in the selected instance, and what Apply will do about it
+        LinearLayout setup = card(getString(R.string.spirit_perf_setup_title));
+        if(mTarget == null) {
+            setup.addView(text(getString(R.string.spirit_browse_no_instance), 12, DIM, false));
+        } else {
+            line(setup, getString(R.string.spirit_perf_instance), mTarget.instanceName);
+            line(setup, getString(R.string.spirit_perf_loader), (mTarget.loaderName != null ? mTarget.loaderName : getString(R.string.spirit_chip_vanilla))
+                    + (mTarget.mcVersion != null ? " · " + mTarget.mcVersion : ""));
+            git.artdeell.mojo.perf.ModSetup ms = mSetup;
+            if(ms != null) {
+                line(setup, getString(R.string.spirit_perf_mods_count), String.valueOf(ms.jarCount));
+                if(ms.optifine) setup.addView(text("OptiFine: " + getString(R.string.spirit_perf_optifine_note), 12, TEXT, false));
+                for(git.artdeell.mojo.perf.ModSetup.Mod m : ms.mods) {
+                    TextView t = text((m.tuned ? "✓ " : "· ") + m.name + ": " + m.note, 12, m.tuned ? TEXT : DIM, false);
+                    t.setPadding(0, dp(3), 0, 0);
+                    setup.addView(t);
+                }
+                if(ms.mods.isEmpty() && !ms.optifine) setup.addView(text(getString(R.string.spirit_perf_no_perf_mods), 12, DIM, false));
+                TextView first = text(getString(R.string.spirit_perf_run_once), 11, DIM, false);
+                first.setPadding(0, dp(6), 0, 0);
+                setup.addView(first);
+            }
+        }
+        mBody.addView(setup);
+
         // --- profiles
         LinearLayout profiles = card(getString(R.string.spirit_perf_profiles));
         for(final PerfProfile p : PerfProfile.values()) {
@@ -313,6 +341,19 @@ public class PerformanceFragment extends Fragment {
         confirmPlan(profileName(profile), PerfPlan.of(profile, d));
     }
 
+    /** Every change a plan would make, as "name: old -> new" lines, without writing anything */
+    private List<String> planDiff(PerfPlan p, File gameDir) {
+        List<String> diff = new java.util.ArrayList<>(OptionsFile.preview(new File(gameDir, "options.txt"), p.options));
+        for(String line : git.artdeell.mojo.perf.ModConfigFile.previewBooleans(new File(gameDir, "config/sodium-extra-options.json"), p.sodium))
+            diff.add("Sodium Extra " + line);
+        for(java.util.Map.Entry<String, java.util.Map<String, Boolean>> mc : p.modConfigs.entrySet()) {
+            for(String line : git.artdeell.mojo.perf.ModConfigFile.previewBooleans(new File(gameDir, mc.getKey()), mc.getValue()))
+                diff.add(new File(mc.getKey()).getName() + " " + line);
+        }
+        for(String line : OptionsFile.preview(new File(gameDir, "optionsof.txt"), p.optifine)) diff.add("OptiFine " + line);
+        return diff;
+    }
+
     /** Shows exactly what will change (current value -> new value) and lets the player keep some of their own settings */
     private void confirmPlan(String title, final PerfPlan base) {
         if(mTarget == null) {
@@ -337,7 +378,7 @@ public class PerformanceFragment extends Fragment {
         box.addView(preview);
         final Runnable refresh = () -> {
             PerfPlan p = filtered(base, keepDistance.isChecked(), keepFps.isChecked());
-            List<String> diff = OptionsFile.preview(options, p.options);
+            List<String> diff = planDiff(p, mTarget.gameDir);
             preview.setText(diff.isEmpty() ? getString(R.string.spirit_perf_nothing) : android.text.TextUtils.join("\n", diff));
         };
         keepDistance.setOnCheckedChangeListener((c, on) -> refresh.run());
@@ -356,6 +397,8 @@ public class PerformanceFragment extends Fragment {
 
     private PerfPlan filtered(PerfPlan base, boolean keepDistance, boolean keepFps) {
         PerfPlan p = new PerfPlan(new java.util.LinkedHashMap<>(base.options), base.sodium, base.ramMb, base.resolutionPercent);
+        p.modConfigs.putAll(base.modConfigs);
+        p.optifine = base.optifine;
         if(keepDistance) p.without(PerfPlan.DISTANCE_KEYS);
         if(keepFps) p.without(PerfPlan.FPS_KEYS);
         return p;
@@ -380,6 +423,17 @@ public class PerformanceFragment extends Fragment {
             // Sodium Extra: animations, particles, details (only when it is installed and has run once)
             changes.addAll(git.artdeell.mojo.perf.ModConfigFile.applyBooleans(
                     new File(target.gameDir, "config/sodium-extra-options.json"), plan.sodium));
+            // Sodium / Embeddium / Rubidium
+            for(java.util.Map.Entry<String, java.util.Map<String, Boolean>> mc : plan.modConfigs.entrySet()) {
+                for(String line : git.artdeell.mojo.perf.ModConfigFile.applyBooleans(new File(target.gameDir, mc.getKey()), mc.getValue()))
+                    changes.add(new File(mc.getKey()).getName() + " " + line);
+            }
+            // OptiFine
+            if(!plan.optifine.isEmpty()) {
+                try {
+                    for(String line : OptionsFile.apply(new File(target.gameDir, "optionsof.txt"), plan.optifine)) changes.add("OptiFine " + line);
+                } catch (IOException ignored) { /* OptiFine is not installed, or has not run yet */ }
+            }
             LauncherPreferences.DEFAULT_PREF.edit()
                     .putInt("allocation", plan.ramMb)
                     .putInt("resolutionRatio", plan.resolutionPercent)
@@ -523,6 +577,10 @@ public class PerformanceFragment extends Fragment {
                 }
             }
             if(target != null) optionsBack |= git.artdeell.mojo.perf.ModConfigFile.restore(new File(target.gameDir, "config/sodium-extra-options.json"));
+            if(target != null) {
+                for(String f : PerfProfile.SODIUM_FILES) optionsBack |= git.artdeell.mojo.perf.ModConfigFile.restore(new File(target.gameDir, f));
+                optionsBack |= git.artdeell.mojo.perf.ModConfigFile.restore(new File(target.gameDir, "optionsof.txt"));
+            }
             LauncherPreferences.DEFAULT_PREF.edit().remove("allocation").remove("resolutionRatio").remove("javaArgs").apply();
             LauncherPreferences.loadPreferences(app);
             final boolean restored = optionsBack;

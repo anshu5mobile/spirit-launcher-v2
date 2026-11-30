@@ -104,4 +104,10 @@
     <string name="spirit_perf_c_fast">Fast graphics (less detail, more FPS)</string>
     <string name="spirit_perf_c_nosmooth">Smooth lighting off (more FPS)</string>
     <string name="spirit_perf_c_next">Review</string>
+    <string name="spirit_perf_setup_title">Your setup</string>
+    <string name="spirit_perf_loader">Loader</string>
+    <string name="spirit_perf_mods_count">Mods installed</string>
+    <string name="spirit_perf_optifine_note">found, its video settings are tuned too</string>
+    <string name="spirit_perf_no_perf_mods">No performance mods found. Sodium (Fabric, Quilt) or Embeddium (Forge, NeoForge) with Lithium or FerriteCore make a big difference.</string>
+    <string name="spirit_perf_run_once">A ✓ means Apply tunes that mod. A mod only has its settings file after the game started once with it, so start the game once, then Apply.</string>
 </resources>
