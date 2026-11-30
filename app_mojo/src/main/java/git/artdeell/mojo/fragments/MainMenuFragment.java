@@ -55,8 +55,6 @@ public class MainMenuFragment extends Fragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        View mNewsButton = view.findViewById(R.id.news_button);
-        View mDiscordButton = view.findViewById(R.id.social_media_button);
         View mCustomControlButton = view.findViewById(R.id.custom_control_button);
         View mInstallJarButton = view.findViewById(R.id.install_jar_button);
         View mShareLogsButton = view.findViewById(R.id.share_logs_button);
@@ -78,14 +76,6 @@ public class MainMenuFragment extends Fragment {
             mVersionSpinner.setSelectionListener(this::updateHero);
         }
 
-        if(mNewsButton != null) {
-            mNewsButton.setOnClickListener(v -> Tools.openURL(requireActivity(), Tools.URL_HOME));
-            mNewsButton.setOnLongClickListener((v)->{
-                Tools.swapFragment(requireActivity(), GamepadMapperFragment.class, GamepadMapperFragment.TAG, null);
-                return true;
-            });
-        }
-        if(mDiscordButton != null) mDiscordButton.setOnClickListener(v -> Tools.openURL(requireActivity(), getString(R.string.social_media_invite)));
         if(mCustomControlButton != null) mCustomControlButton.setOnClickListener(v -> startActivity(new Intent(requireContext(), CustomControlsActivity.class)));
         if(mInstallJarButton != null) mInstallJarButton.setOnClickListener(v -> runInstallerWithConfirmation());
         if(mEditProfileButton != null) mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
