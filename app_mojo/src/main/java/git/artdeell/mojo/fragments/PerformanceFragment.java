@@ -69,8 +69,8 @@ public class PerformanceFragment extends Fragment {
         header.addView(text(getString(R.string.spirit_perf_title), 22, TEXT, true));
         root.addView(header);
 
-        mBody = new LinearLayout(requireContext());
-        mBody.setOrientation(LinearLayout.VERTICAL);
+        // two columns of cards when the phone is held sideways, one column otherwise
+        mBody = new git.artdeell.mojo.utils.TwoColumnLayout(requireContext());
         root.addView(mBody);
         SpiritScreen.bindBack(root, requireActivity());
         return scroll;
