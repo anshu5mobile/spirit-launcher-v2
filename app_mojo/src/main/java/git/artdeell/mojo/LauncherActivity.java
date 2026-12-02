@@ -181,11 +181,51 @@ public class LauncherActivity extends BaseActivity {
         if(getRequestedOrientation() != wanted) setRequestedOrientation(wanted);
     }
 
+    /**
+     * Landscape uses the whole screen: the status bar and the navigation bar are hidden (swipe from the edge shows them
+     * for a moment) and the content keeps clear of a camera cut-out. Portrait stays as it was.
+     */
+    private void applyImmersive() {
+        boolean land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        androidx.core.view.WindowInsetsControllerCompat c =
+                androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if(c == null) return;
+        if(land) {
+            c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+        } else {
+            c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    private void setupCutoutPadding() {
+        if(android.os.Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        final View content = findViewById(android.R.id.content);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+            boolean land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            androidx.core.graphics.Insets cut = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            if(land) v.setPadding(cut.left, 0, cut.right, 0);
+            else v.setPadding(0, 0, 0, 0);
+            return insets;
+        });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus) applyImmersive();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applyLayoutMode();
         setContentView(R.layout.activity_mojo_ui);
+        setupCutoutPadding();
+        applyImmersive();
         MoJsonDownloader.prepareSubstitutionMap(getAssets());
 
         try {
