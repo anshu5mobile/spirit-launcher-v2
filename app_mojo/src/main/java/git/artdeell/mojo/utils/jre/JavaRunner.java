@@ -316,6 +316,35 @@ public class JavaRunner {
         }
     }
 
+    /**
+     * Faster start: from Java 19 the VM can keep the classes it loaded (a "class data sharing" archive) and map them
+     * from disk next time instead of loading and checking them again. The VM creates the archive itself when the game
+     * quits normally and rebuilds it when the classpath changed; if it cannot use or write the file it just carries on
+     * without it. One file per runtime and classpath. Not measured on a phone, so it has a switch (Misc settings).
+     */
+    private static void addStartupArgs(List<String> args, Runtime runtime, List<String> classpathEntries) {
+        if(runtime.javaVersion < 19) return;
+        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritClassCache", true)) return;
+        if(hasArg(args, "-Xshare") || hasArg(args, "-XX:SharedArchiveFile") || hasArg(args, "-XX:ArchiveClassesAtExit")
+                || hasArg(args, "-XX:+AutoCreateSharedArchive")) return;
+        try {
+            StringBuilder key = new StringBuilder(runtime.name);
+            for(String entry : classpathEntries) key.append('|').append(entry);
+            File dir = new File(Tools.DIR_DATA, "class-cache");
+            if(!dir.isDirectory() && !dir.mkdirs()) return;
+            // Keep the folder small: only the newest few archives stay
+            File[] old = dir.listFiles();
+            if(old != null && old.length > 4) {
+                File oldest = null;
+                for(File f : old) if(oldest == null || f.lastModified() < oldest.lastModified()) oldest = f;
+                if(oldest != null) oldest.delete();
+            }
+            File jsa = new File(dir, Integer.toHexString(key.toString().hashCode()) + ".jsa");
+            args.add("-XX:+AutoCreateSharedArchive");
+            args.add("-XX:SharedArchiveFile=" + jsa.getAbsolutePath());
+        } catch (RuntimeException ignored) { /* startup without the cache is fine */ }
+    }
+
     private static void addx86SignalWorkaround(List<String> args) {
         if(Build.VERSION.SDK_INT != 23) return;
         if(Architecture.getDeviceArchitecture() != Architecture.ARCH_X86) return;
@@ -349,6 +378,7 @@ public class JavaRunner {
 
 
         addPerformanceArgs(runtimeArgs, runtime.javaVersion);
+        addStartupArgs(runtimeArgs, runtime, classpathEntries);
         runtimeArgs.add("-XX:ActiveProcessorCount=" + java.lang.Runtime.getRuntime().availableProcessors());
         addx86SignalWorkaround(runtimeArgs);
         StringBuilder classpathBuilder = new StringBuilder().append("-Djava.class.path=");
