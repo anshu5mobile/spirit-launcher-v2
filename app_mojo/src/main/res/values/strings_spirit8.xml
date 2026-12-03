@@ -111,5 +111,5 @@
     <string name="spirit_perf_no_perf_mods">No performance mods found. Sodium (Fabric, Quilt) or Embeddium (Forge, NeoForge) with Lithium or FerriteCore make a big difference.</string>
     <string name="spirit_perf_run_once">A ✓ means Apply tunes that mod. A mod only has its settings file after the game started once with it, so start the game once, then Apply.</string>
     <string name="spirit_class_cache_title">Faster game start (class cache)</string>
-    <string name="spirit_class_cache_desc">Java 19 and newer. The game keeps the classes it loaded and reuses them next start. Created when the game quits normally, so the first start after a change is not faster.</string>
+    <string name="spirit_class_cache_desc">Java 19 and newer. The game keeps the classes it loaded and reuses them next start. Experimental, off by default. Not used when a skin or Java agent is running.</string>
 </resources>

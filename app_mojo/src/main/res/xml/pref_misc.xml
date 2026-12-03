@@ -80,7 +80,7 @@
         <SwitchPreferenceCompat
             android:key="spiritClassCache"
             android:icon="@drawable/ic_px_zap"
-            android:defaultValue="true"
+            android:defaultValue="false"
             android:title="@string/spirit_class_cache_title"
             android:summary="@string/spirit_class_cache_desc" />
         <SwitchPreferenceCompat
