@@ -4,9 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -15,34 +13,42 @@ import android.view.View;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 import androidx.annotation.NonNull;
 
 /**
- * Rotatable 3D preview of a Minecraft skin, drawn with plain Canvas maths (no GL).
- * With an orthographic camera every box face turns into a parallelogram, so each face is just the skin
- * region drawn through an affine matrix. Faces are culled when they look away and sorted back to front.
- * Drag to rotate; it turns slowly on its own until the first touch.
+ * Rotatable 3D preview of a Minecraft skin, drawn by a small software renderer (no GL).
+ * Every box face is a parallelogram on screen (orthographic camera), so a pixel maps back to a skin texel with a
+ * 2x2 inverse. Faces are drawn into a colour buffer with a real depth buffer, so overlapping parts (arms in front
+ * of the body, the cape behind it, hat over head) are always in the right order, and every face is lit a little
+ * differently so the model reads as 3D. Drag to rotate; it turns slowly on its own until the first touch.
  */
 public class SkinPreviewView extends View {
     private static final float AUTO_SPIN_DEG_PER_SEC = 24f;
+    /** Most pixels the colour buffer may have; a bigger view is drawn smaller and scaled up */
+    private static final int MAX_BUFFER_PIXELS = 600_000;
+    private static final float EDGE = 0.004f;
+
+    // Shared by all views: they are only ever drawn one after the other on the main thread
+    private static int[] sColor = new int[0];
+    private static float[] sDepth = new float[0];
 
     private final Paint mPaint = new Paint();
     private final Paint mTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Matrix mMatrix = new Matrix();
-    private final Rect mSrc = new Rect();
     private final RectF mDst = new RectF();
-    private final float[] mSrcPts = new float[6];
-    private final float[] mDstPts = new float[6];
 
     private Bitmap mSkin;
     @Nullable private Bitmap mCape;
+    private int[] mSkinPx = new int[0], mCapePx = new int[0];
+    private int mSkinW, mSkinH, mCapeW, mCapeH;
     private boolean mSlim;
     private List<Face> mFaces = new ArrayList<>();
     private String mPlaceholder = "";
+
+    private Bitmap mFrame;
+    private int mFw, mFh;
+    private boolean mDirty = true, mTexDirty = true;
 
     private float mYaw = -28f;
     private float mPitch = 12f;
@@ -63,8 +69,6 @@ public class SkinPreviewView extends View {
 
     private final boolean[] mPartOn = {true, true, true, true, true, true};
     private final List<Face> mVisible = new ArrayList<>();
-    private final Matrix mInv = new Matrix();
-    private final float[] mTouchPt = new float[2];
     private int mLayerMode = LAYER_BOTH;
     private float mZoom = 1f;
     private boolean mEditMode, mMulti, mPainting;
@@ -72,21 +76,16 @@ public class SkinPreviewView extends View {
     @Nullable private EditListener mEditListener;
     private long mLastFrame;
 
-    private static final class Face implements Comparable<Face> {
+    private static final class Face {
         // Origin of the face and its two edges in model space (Minecraft pixel units), y up
         float ox, oy, oz, ux, uy, uz, vx, vy, vz;
         float nx, ny, nz;
         int sx, sy, sw, sh;
         int part, layer;
         boolean cape;
-        // Filled in per frame
-        float depth;
-        float[] screen = new float[6];
-
-        @Override
-        public int compareTo(Face other) {
-            return Float.compare(depth, other.depth);
-        }
+        // Filled in per frame, in colour buffer pixels. z grows toward the viewer.
+        float ax, ay, az, bx, by, bz, cx, cy, cz;
+        float shade;
     }
 
     public SkinPreviewView(Context context) {
@@ -101,8 +100,6 @@ public class SkinPreviewView extends View {
         mTextPaint.setColor(Color.parseColor("#9FAB96"));
         mTextPaint.setTextAlign(Paint.Align.CENTER);
         mTextPaint.setTextSize(14f * context.getResources().getDisplayMetrics().scaledDensity);
-        // Drawn by the software renderer: skewed sub-rectangles of a bitmap are drawn the same on every GPU
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
     }
 
     /** Text shown while there is no skin to draw */
@@ -140,7 +137,7 @@ public class SkinPreviewView extends View {
         mAutoSpin = false;
         mYaw = fromBack ? 155f : -28f;
         setEnabled(false);
-        invalidate();
+        redraw();
     }
 
     public void setSlim(boolean slim) {
@@ -153,7 +150,7 @@ public class SkinPreviewView extends View {
     public void setPartEnabled(int part, boolean on) {
         if(part < 0 || part >= mPartOn.length) return;
         mPartOn[part] = on;
-        invalidate();
+        redraw();
     }
 
     public boolean isPartEnabled(int part) {
@@ -162,7 +159,7 @@ public class SkinPreviewView extends View {
 
     public void setLayerMode(int mode) {
         mLayerMode = mode;
-        invalidate();
+        redraw();
     }
 
     public int getLayerMode() {
@@ -173,7 +170,7 @@ public class SkinPreviewView extends View {
         mYaw = -28f;
         mPitch = 12f;
         mZoom = 1f;
-        invalidate();
+        redraw();
     }
 
     /** In edit mode one finger paints and two fingers rotate / zoom the model. */
@@ -181,37 +178,42 @@ public class SkinPreviewView extends View {
         mEditMode = edit;
         mEditListener = listener;
         if(edit) mAutoSpin = false;
-        invalidate();
+        redraw();
     }
 
     /**
-     * Finds the skin pixel under a screen point, front-most face first. Transparent pixels of the outer layer let
+     * Finds the skin pixel under a screen point: the front-most face wins. Transparent pixels of the outer layer let
      * the touch through to what is below, unless only the outer layer is being edited.
      */
     private boolean pick(float x, float y, int[] out) {
-        if(mSkin == null) return false;
-        float scaleTex = mSkin.getWidth() / 64f;
-        for(int i = mVisible.size() - 1; i >= 0; i--) {
+        if(mSkin == null || mFw == 0 || getWidth() == 0) return false;
+        float px = x * mFw / getWidth(), py = y * mFh / getHeight();
+        float scaleTex = mSkinW / 64f;
+        float bestZ = -Float.MAX_VALUE;
+        boolean hit = false;
+        for(int i = 0; i < mVisible.size(); i++) {
             Face f = mVisible.get(i);
+            if(f.cape) continue;
             if(mLayerMode == LAYER_OUTER && f.layer == 0) continue;
+            float abx = f.bx - f.ax, aby = f.by - f.ay, acx = f.cx - f.ax, acy = f.cy - f.ay;
+            float det = abx * acy - aby * acx;
+            if(Math.abs(det) < 1e-3f) continue;
+            float dx = px - f.ax, dy = py - f.ay;
+            float u = (dx * acy - dy * acx) / det, v = (abx * dy - aby * dx) / det;
+            if(u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+            float z = f.az + u * (f.bz - f.az) + v * (f.cz - f.az);
+            if(z <= bestZ) continue;
             int sw = Math.max(1, Math.round(f.sw * scaleTex)), sh = Math.max(1, Math.round(f.sh * scaleTex));
-            mSrcPts[0] = 0;  mSrcPts[1] = 0;
-            mSrcPts[2] = sw; mSrcPts[3] = 0;
-            mSrcPts[4] = 0;  mSrcPts[5] = sh;
-            System.arraycopy(f.screen, 0, mDstPts, 0, 6);
-            if(!mMatrix.setPolyToPoly(mSrcPts, 0, mDstPts, 0, 3) || !mMatrix.invert(mInv)) continue;
-            mTouchPt[0] = x; mTouchPt[1] = y;
-            mInv.mapPoints(mTouchPt);
-            if(mTouchPt[0] < 0 || mTouchPt[1] < 0 || mTouchPt[0] >= sw || mTouchPt[1] >= sh) continue;
-            int tx = Math.round(f.sx * scaleTex) + (int) mTouchPt[0];
-            int ty = Math.round(f.sy * scaleTex) + (int) mTouchPt[1];
-            if(tx >= mSkin.getWidth() || ty >= mSkin.getHeight()) continue;
-            if(mLayerMode != LAYER_OUTER && f.layer == 1 && Color.alpha(mSkin.getPixel(tx, ty)) == 0) continue;
+            int tx = Math.round(f.sx * scaleTex) + Math.min(sw - 1, (int) (u * sw));
+            int ty = Math.round(f.sy * scaleTex) + Math.min(sh - 1, (int) (v * sh));
+            if(tx >= mSkinW || ty >= mSkinH) continue;
+            if(mLayerMode != LAYER_OUTER && f.layer == 1 && (mSkinPx[ty * mSkinW + tx] >>> 24) < 128) continue;
+            bestZ = z;
             out[0] = (int) (tx / scaleTex);
             out[1] = (int) (ty / scaleTex);
-            return true;
+            hit = true;
         }
-        return false;
+        return hit;
     }
 
     private final int[] mTexel = new int[2];
@@ -243,7 +245,7 @@ public class SkinPreviewView extends View {
                     mPitch = Math.max(-80f, Math.min(80f, mPitch + (ay - mLastY) * 0.4f));
                     if(mLastDist > 8f && d > 8f) mZoom = Math.max(0.6f, Math.min(5f, mZoom * d / mLastDist));
                     mLastX = ax; mLastY = ay; mLastDist = d;
-                    invalidate();
+                    redraw();
                 } else if(mPainting) {
                     float dx = e.getX() - mLastX, dy = e.getY() - mLastY;
                     int steps = (int) Math.max(1, Math.max(Math.abs(dx), Math.abs(dy)) / 3f);
@@ -316,15 +318,36 @@ public class SkinPreviewView extends View {
             addBox(faces, 0, 0, -2, 4, 12, 4, layer == 0 ? 16 : 0, 48, g);
             tag(faces, start, LEFT_LEG, layer);
         }
-        if(mCape != null) {
-            // The cape hangs behind the body. Its outer side is the (1,1) 10x16 part of the cape picture.
-            Face outer = face(5, 24, -3, -10, 0, 0, 0, -16, 0, 0, 0, -1, 1, 1, 10, 16);
-            outer.cape = true;
-            outer.part = BODY;
-            outer.layer = 0;
-            faces.add(outer);
-        }
+        if(mCape != null) addCape(faces);
         mFaces = faces;
+    }
+
+    /**
+     * The cape is a thin box (10 wide, 16 tall, 1 deep) hanging a little behind the back. Its outer side is the
+     * (1,1) 10x16 part of the cape picture, the side facing the body is the (12,1) part, plus top, bottom and edges.
+     */
+    private static void addCape(List<Face> out) {
+        final float z0 = -3.2f, z1 = -2.2f, top = 24f, bottom = 8f, h = top - bottom;
+        // outside, seen from behind: u grows toward -x
+        out.add(capeFace(5, top, z0, -10, 0, 0, 0, -h, 0, 0, 0, -1, 1, 1, 10, 16));
+        // inside, seen from the front: u grows toward +x
+        out.add(capeFace(-5, top, z1, 10, 0, 0, 0, -h, 0, 0, 0, 1, 12, 1, 10, 16));
+        // character's left edge (+x) and right edge (-x)
+        out.add(capeFace(5, top, z1, 0, 0, -1, 0, -h, 0, 1, 0, 0, 11, 1, 1, 16));
+        out.add(capeFace(-5, top, z0, 0, 0, 1, 0, -h, 0, -1, 0, 0, 0, 1, 1, 16));
+        // top and bottom
+        out.add(capeFace(-5, top, z0, 10, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 10, 1));
+        out.add(capeFace(-5, bottom, z1, 10, 0, 0, 0, 0, -1, 0, -1, 0, 11, 0, 10, 1));
+    }
+
+    private static Face capeFace(float ox, float oy, float oz, float ux, float uy, float uz,
+                                 float vx, float vy, float vz, float nx, float ny, float nz,
+                                 int sx, int sy, int sw, int sh) {
+        Face f = face(ox, oy, oz, ux, uy, uz, vx, vy, vz, nx, ny, nz, sx, sy, sw, sh);
+        f.cape = true;
+        f.part = BODY;
+        f.layer = 0;
+        return f;
     }
 
     private static void tag(List<Face> faces, int from, int part, int layer) {
@@ -365,6 +388,43 @@ public class SkinPreviewView extends View {
 
     // ---------------------------------------------------------------- drawing
 
+    /** Called by the owner after it changed the skin bitmap in place (the editor does): the picture is read again */
+    @Override
+    public void invalidate() {
+        mTexDirty = true;
+        mDirty = true;
+        super.invalidate();
+    }
+
+    /** Redraw because the model turned; the skin picture itself is unchanged */
+    private void redraw() {
+        mDirty = true;
+        super.invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        mFrame = null;
+        mDirty = true;
+    }
+
+    private void readTextures() {
+        if(mSkin != null && !mSkin.isRecycled()) {
+            mSkinW = mSkin.getWidth();
+            mSkinH = mSkin.getHeight();
+            if(mSkinPx.length != mSkinW * mSkinH) mSkinPx = new int[mSkinW * mSkinH];
+            mSkin.getPixels(mSkinPx, 0, mSkinW, 0, 0, mSkinW, mSkinH);
+        }
+        if(mCape != null && !mCape.isRecycled()) {
+            mCapeW = mCape.getWidth();
+            mCapeH = mCape.getHeight();
+            if(mCapePx.length != mCapeW * mCapeH) mCapePx = new int[mCapeW * mCapeH];
+            mCape.getPixels(mCapePx, 0, mCapeW, 0, 0, mCapeW, mCapeH);
+        }
+        mTexDirty = false;
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -373,7 +433,7 @@ public class SkinPreviewView extends View {
         mLastFrame = now;
         if(dt > 0.1f) dt = 0.1f;
 
-        if(mSkin == null || mSkin.isRecycled()) {
+        if(mSkin == null || mSkin.isRecycled() || getWidth() == 0 || getHeight() == 0) {
             canvas.drawText(mPlaceholder, getWidth() / 2f, getHeight() / 2f, mTextPaint);
             return;
         }
@@ -381,74 +441,121 @@ public class SkinPreviewView extends View {
         if(mAutoSpin) {
             mYaw += AUTO_SPIN_DEG_PER_SEC * dt;
             if(mYaw > 360f) mYaw -= 360f;
+            mDirty = true;
         }
+        if(mTexDirty) readTextures();
+        if(mDirty || mFrame == null) render();
 
-        float scaleTex = mSkin.getWidth() / 64f;
-        float scaleCape = mCape == null ? 1f : mCape.getWidth() / 64f;
+        mDst.set(0, 0, getWidth(), getHeight());
+        canvas.drawBitmap(mFrame, null, mDst, mPaint);
+
+        // Keep turning while nobody is dragging (about 30 frames a second is smooth and saves battery)
+        if(mAutoSpin) postInvalidateDelayed(33);
+    }
+
+    private void render() {
+        float scale = Math.min(1f, (float) Math.sqrt(MAX_BUFFER_PIXELS / (double) (getWidth() * getHeight())));
+        int w = Math.max(1, Math.round(getWidth() * scale)), h = Math.max(1, Math.round(getHeight() * scale));
+        if(mFrame == null || mFw != w || mFh != h) {
+            mFrame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            mFw = w;
+            mFh = h;
+        }
+        int n = w * h;
+        if(sColor.length < n) { sColor = new int[n]; sDepth = new float[n]; }
+        java.util.Arrays.fill(sColor, 0, n, 0);
+        java.util.Arrays.fill(sDepth, 0, n, -Float.MAX_VALUE);
+
         // The model is 32 units tall and 16 wide; fit it with a little margin
-        float unit = Math.min(getHeight() / 36f, getWidth() / 24f) * mZoom;
-        float cx = getWidth() / 2f, cy = getHeight() / 2f + 16f * unit;
-
+        float unit = Math.min(h / 36f, w / 24f) * mZoom;
+        float cx = w / 2f, cy = h / 2f + 16f * unit;
         double yaw = Math.toRadians(mYaw), pitch = Math.toRadians(mPitch);
         float cosY = (float) Math.cos(yaw), sinY = (float) Math.sin(yaw);
         float cosP = (float) Math.cos(pitch), sinP = (float) Math.sin(pitch);
+        float lit = mEditMode ? 0.15f : 0.38f;
 
-        List<Face> visible = mVisible;
-        visible.clear();
+        mVisible.clear();
         for(Face f : mFaces) {
             if(!mPartOn[f.part] || (mLayerMode == LAYER_BASE && f.layer == 1)) continue;
-            // Rotate the normal first, faces that look away are skipped
-            float nz = rotZ(f.nx, f.ny, f.nz, cosY, sinY, cosP, sinP);
+            // Faces that look away are skipped
+            float x1 = f.nx * cosY + f.nz * sinY;
+            float z1 = -f.nx * sinY + f.nz * cosY;
+            float ny = f.ny * cosP - z1 * sinP;
+            float nz = f.ny * sinP + z1 * cosP;
             if(nz <= 0.0001f) continue;
-            project(f.ox, f.oy, f.oz, f.screen, 0, cosY, sinY, cosP, sinP, unit, cx, cy);
-            project(f.ox + f.ux, f.oy + f.uy, f.oz + f.uz, f.screen, 2, cosY, sinY, cosP, sinP, unit, cx, cy);
-            project(f.ox + f.vx, f.oy + f.vy, f.oz + f.vz, f.screen, 4, cosY, sinY, cosP, sinP, unit, cx, cy);
-            f.depth = rotZ(f.ox + (f.ux + f.vx) / 2f, f.oy + (f.uy + f.vy) / 2f, f.oz + (f.uz + f.vz) / 2f,
-                    cosY, sinY, cosP, sinP);
-            visible.add(f);
+            // Light from the upper left in front of the model: faces turned toward it are brighter
+            float dot = -0.35f * x1 + 0.55f * ny + 0.76f * nz;
+            f.shade = (1f - lit) + lit * Math.max(0f, dot);
+            project(f.ox, f.oy, f.oz, f, 0, cosY, sinY, cosP, sinP, unit, cx, cy);
+            project(f.ox + f.ux, f.oy + f.uy, f.oz + f.uz, f, 1, cosY, sinY, cosP, sinP, unit, cx, cy);
+            project(f.ox + f.vx, f.oy + f.vy, f.oz + f.vz, f, 2, cosY, sinY, cosP, sinP, unit, cx, cy);
+            mVisible.add(f);
         }
-        Collections.sort(visible, DEPTH_ORDER);
+        for(int i = 0; i < mVisible.size(); i++) raster(mVisible.get(i), w, h);
 
-        for(Face f : visible) {
-            final Bitmap tex = f.cape ? mCape : mSkin;
-            if(tex == null || tex.isRecycled()) continue;
-            final float st = f.cape ? scaleCape : scaleTex;
-            int sw = Math.max(1, Math.round(f.sw * st)), sh = Math.max(1, Math.round(f.sh * st));
-            mSrc.set(Math.round(f.sx * st), Math.round(f.sy * st),
-                    Math.round(f.sx * st) + sw, Math.round(f.sy * st) + sh);
-            if(mSrc.right > tex.getWidth() || mSrc.bottom > tex.getHeight()) continue;
-            mSrcPts[0] = 0;  mSrcPts[1] = 0;
-            mSrcPts[2] = sw; mSrcPts[3] = 0;
-            mSrcPts[4] = 0;  mSrcPts[5] = sh;
-            System.arraycopy(f.screen, 0, mDstPts, 0, 6);
-            if(!mMatrix.setPolyToPoly(mSrcPts, 0, mDstPts, 0, 3)) continue;
-            mDst.set(0, 0, sw, sh);
-            canvas.save();
-            canvas.concat(mMatrix);
-            canvas.drawBitmap(tex, mSrc, mDst, mPaint);
-            canvas.restore();
-        }
-
-        // Keep turning while nobody is dragging
-        if(mAutoSpin) postInvalidateOnAnimation();
+        mFrame.setPixels(sColor, 0, w, 0, 0, w, h);
+        mDirty = false;
     }
 
-    private static final Comparator<Face> DEPTH_ORDER = (a, b) -> Float.compare(a.depth, b.depth);
+    private void raster(Face f, int w, int h) {
+        final int[] tex = f.cape ? mCapePx : mSkinPx;
+        final int texW = f.cape ? mCapeW : mSkinW, texH = f.cape ? mCapeH : mSkinH;
+        if(tex.length < texW * texH || texW == 0) return;
+        final float st = texW / 64f;
+        final int sw = Math.max(1, Math.round(f.sw * st)), sh = Math.max(1, Math.round(f.sh * st));
+        final int sx0 = Math.round(f.sx * st), sy0 = Math.round(f.sy * st);
+        if(sx0 + sw > texW || sy0 + sh > texH) return;
 
-    private static float rotZ(float x, float y, float z, float cosY, float sinY, float cosP, float sinP) {
-        // yaw around the vertical axis, then pitch around the horizontal one
-        float z1 = -x * sinY + z * cosY;
-        return y * sinP + z1 * cosP;
+        float abx = f.bx - f.ax, aby = f.by - f.ay, acx = f.cx - f.ax, acy = f.cy - f.ay;
+        float det = abx * acy - aby * acx;
+        if(Math.abs(det) < 1e-3f) return;
+        float inv = 1f / det;
+        float dudx = acy * inv, dvdx = -aby * inv;
+        float dzu = f.bz - f.az, dzv = f.cz - f.az;
+        float dx4 = f.bx + f.cx - f.ax, dy4 = f.by + f.cy - f.ay;
+        int minX = Math.max(0, (int) Math.floor(Math.min(Math.min(f.ax, f.bx), Math.min(f.cx, dx4))));
+        int maxX = Math.min(w - 1, (int) Math.ceil(Math.max(Math.max(f.ax, f.bx), Math.max(f.cx, dx4))));
+        int minY = Math.max(0, (int) Math.floor(Math.min(Math.min(f.ay, f.by), Math.min(f.cy, dy4))));
+        int maxY = Math.min(h - 1, (int) Math.ceil(Math.max(Math.max(f.ay, f.by), Math.max(f.cy, dy4))));
+        final int shade = (int) (Math.min(1f, f.shade) * 256f);
+        final int[] color = sColor;
+        final float[] depth = sDepth;
+
+        for(int y = minY; y <= maxY; y++) {
+            float dy = y + 0.5f - f.ay;
+            float dx = minX + 0.5f - f.ax;
+            float u = (dx * acy - dy * acx) * inv;
+            float v = (abx * dy - aby * dx) * inv;
+            int idx = y * w + minX;
+            for(int x = minX; x <= maxX; x++, idx++, u += dudx, v += dvdx) {
+                if(u < -EDGE || v < -EDGE || u >= 1f + EDGE || v >= 1f + EDGE) continue;
+                float z = f.az + u * dzu + v * dzv;
+                if(z <= depth[idx]) continue;
+                int tx = (int) (u * sw), ty = (int) (v * sh);
+                if(tx < 0) tx = 0; else if(tx >= sw) tx = sw - 1;
+                if(ty < 0) ty = 0; else if(ty >= sh) ty = sh - 1;
+                int texel = tex[(sy0 + ty) * texW + sx0 + tx];
+                if((texel >>> 24) < 128) continue; // see-through pixel of the outer layer
+                depth[idx] = z;
+                color[idx] = 0xFF000000
+                        | ((((texel >> 16) & 0xFF) * shade >> 8) << 16)
+                        | ((((texel >> 8) & 0xFF) * shade >> 8) << 8)
+                        | (((texel & 0xFF) * shade) >> 8);
+            }
+        }
     }
 
-    private static void project(float x, float y, float z, float[] out, int at,
+    private static void project(float x, float y, float z, Face f, int corner,
                                 float cosY, float sinY, float cosP, float sinP,
                                 float unit, float cx, float cy) {
         float x1 = x * cosY + z * sinY;
         float z1 = -x * sinY + z * cosY;
         float y2 = y * cosP - z1 * sinP;
-        out[at] = cx + x1 * unit;
-        out[at + 1] = cy - y2 * unit;
+        float depth = y * sinP + z1 * cosP;
+        float sx = cx + x1 * unit, sy = cy - y2 * unit;
+        if(corner == 0) { f.ax = sx; f.ay = sy; f.az = depth; }
+        else if(corner == 1) { f.bx = sx; f.by = sy; f.bz = depth; }
+        else { f.cx = sx; f.cy = sy; f.cz = depth; }
     }
 
     // ---------------------------------------------------------------- touch
@@ -470,7 +577,7 @@ public class SkinPreviewView extends View {
                 mPitch = Math.max(-50f, Math.min(50f, mPitch + (event.getY() - mLastY) * 0.4f));
                 mLastX = event.getX();
                 mLastY = event.getY();
-                invalidate();
+                redraw();
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:

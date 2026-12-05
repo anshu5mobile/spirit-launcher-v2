@@ -71,6 +71,8 @@ public class WardrobeFragment extends Fragment {
     private View mActions, mOfflineCard;
 
     @Nullable private Account mAccount;
+    /** Cape of a Microsoft account, once the cape manager has shown it */
+    @Nullable private Bitmap mMsCape;
     /** The skin on screen. When mPending it is only a preview and was not applied yet. */
     @Nullable private Bitmap mBitmap;
     private boolean mSlim;
@@ -216,7 +218,8 @@ public class WardrobeFragment extends Fragment {
     private void refreshViews() {
         if(mPreview == null) return;
         mPreview.setSkin(mBitmap, mSlim);
-        mPreview.setCape(localCape());
+        Bitmap local = localCape();
+        mPreview.setCape(local != null ? local : mMsCape);
         mModel.setText(mSlim ? R.string.spirit_model_slim : R.string.spirit_model_classic);
         mModel.setVisibility(mBitmap != null ? View.VISIBLE : View.GONE);
         mActions.setVisibility(mBitmap != null && mPending ? View.VISIBLE : View.GONE);
@@ -880,6 +883,7 @@ public class WardrobeFragment extends Fragment {
                 int n;
                 while((n = in.read(buf)) > 0 && out.size() < 8 * 1024 * 1024) out.write(buf, 0, n);
                 git.artdeell.mojo.wardrobe.SkinStore.saveCape(account, out.toByteArray());
+                ui(() -> { if(mPreview != null) mPreview.setCape(localCape()); });
                 toast(app.getString(R.string.spirit_cape_local_done));
             } catch (IOException | RuntimeException e) {
                 toast(app.getString(R.string.spirit_cape_failed, messageOf(e)));
@@ -902,6 +906,7 @@ public class WardrobeFragment extends Fragment {
                         if(which == 0) mCapeLauncher.launch("image/*");
                         else {
                             git.artdeell.mojo.wardrobe.SkinStore.clearCape(account);
+                            if(mPreview != null) mPreview.setCape(null);
                             toast(getString(R.string.spirit_cape_local_removed));
                         }
                     })
@@ -927,20 +932,50 @@ public class WardrobeFragment extends Fragment {
             git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_cape_empty, Toast.LENGTH_LONG).show();
             return;
         }
-        String[] names = new String[capes.size() + 1];
-        names[0] = getString(R.string.spirit_cape_none);
-        for(int i = 0; i < capes.size(); i++) names[i + 1] = (capes.get(i).active ? "\u2713 " : "") + capes.get(i).alias;
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.spirit_cape_title)
-                .setItems(names, (d, which) -> {
-                    final String id = which == 0 ? null : capes.get(which - 1).id;
-                    MojoApplication.sExecutorService.execute(() -> {
-                        boolean ok = capeCall(account, acc -> SkinNet.setCape(acc, id), null);
-                        if(ok) toast(getString(R.string.spirit_cape_done));
+        // The pictures are downloaded first, then every cape is shown in 3D from behind on the current skin
+        MojoApplication.sExecutorService.execute(() -> {
+            final java.util.List<Bitmap> pictures = new ArrayList<>();
+            for(SkinNet.Cape c : capes) pictures.add(SkinNet.downloadCape(c.url));
+            ui(() -> {
+                if(!isAdded()) return;
+                final float d = getResources().getDisplayMetrics().density;
+                final android.widget.GridLayout grid = new android.widget.GridLayout(requireContext());
+                grid.setColumnCount(2);
+                final AlertDialog[] holder = new AlertDialog[1];
+                int margin = (int) (4 * d);
+                for(int i = -1; i < capes.size(); i++) {
+                    final SkinNet.Cape cape = i < 0 ? null : capes.get(i);
+                    String label = cape == null ? getString(R.string.spirit_cape_none)
+                            : (cape.active ? "\u2713 " : "") + cape.alias;
+                    View t = libraryTile(label, mBitmap, mSlim, cape == null ? null : pictures.get(i), true);
+                    t.setOnClickListener(v -> {
+                        if(holder[0] != null) holder[0].dismiss();
+                        final String id = cape == null ? null : cape.id;
+                        final Bitmap shown = cape == null ? null : pictures.get(capes.indexOf(cape));
+                        MojoApplication.sExecutorService.execute(() -> {
+                            boolean ok = capeCall(account, acc -> SkinNet.setCape(acc, id), null);
+                            if(ok) {
+                                mMsCape = shown;
+                                ui(() -> { if(mPreview != null) mPreview.setCape(shown); });
+                                toast(getString(R.string.spirit_cape_done));
+                            }
+                        });
                     });
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                    lp.setMargins(margin, margin, margin, margin);
+                    grid.addView(t, lp);
+                }
+                android.widget.ScrollView scroll = new android.widget.ScrollView(requireContext());
+                scroll.addView(grid);
+                scroll.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), 0);
+                holder[0] = new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.spirit_cape_title)
+                        .setView(scroll)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .create();
+                holder[0].show();
+            });
+        });
     }
 
     /** Runs a Microsoft call off the main thread; when the token is stale, refreshes it once and retries. Returns success. */

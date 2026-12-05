@@ -287,6 +287,7 @@ public final class SkinNet {
     public static final class Cape {
         public String id;
         public String alias;
+        public String url;
         public boolean active;
     }
 
@@ -302,10 +303,24 @@ public final class SkinNet {
             Cape c = new Cape();
             c.id = o.get("id").getAsString();
             c.alias = o.has("alias") ? o.get("alias").getAsString() : c.id;
+            c.url = o.has("url") ? o.get("url").getAsString() : null;
             c.active = o.has("state") && "ACTIVE".equals(o.get("state").getAsString());
             result.add(c);
         }
         return result;
+    }
+
+    /** Downloads a cape picture (the address comes from the Mojang profile); null when it cannot be read */
+    @Nullable
+    public static Bitmap downloadCape(@Nullable String url) {
+        if(url == null || url.isEmpty()) return null;
+        try {
+            Response r = get(url.replace("http://", "https://"), null);
+            if(r.code != 200 || r.body == null) return null;
+            return android.graphics.BitmapFactory.decodeByteArray(r.body, 0, r.body.length);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** Wears the cape with this id, or hides the cape when id is null */
