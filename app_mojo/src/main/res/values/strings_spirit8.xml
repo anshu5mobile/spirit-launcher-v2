@@ -112,4 +112,9 @@
     <string name="spirit_perf_run_once">A ✓ means Apply tunes that mod. A mod only has its settings file after the game started once with it, so start the game once, then Apply.</string>
     <string name="spirit_class_cache_title">Faster game start (class cache)</string>
     <string name="spirit_class_cache_desc">Java 19 and newer. The game keeps the classes it loaded and reuses them next start. Experimental, off by default. Not used when a skin or Java agent is running.</string>
+    <string name="spirit_import_cape_title">This looks like a cape</string>
+    <string name="spirit_import_cape_msg">The picture has the shape of a cape, not a skin. Use it as your cape?</string>
+    <string name="spirit_import_cape_msg_ms">The picture has the shape of a cape, not a skin. Premium capes come from your Microsoft account, so it cannot be used as a cape here. Use it as a skin anyway?</string>
+    <string name="spirit_import_cape_use">Use as cape</string>
+    <string name="spirit_import_cape_skin">Use as skin</string>
 </resources>

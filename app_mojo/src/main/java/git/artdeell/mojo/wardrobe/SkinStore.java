@@ -410,6 +410,21 @@ public final class SkinStore {
         return normalize(BitmapFactory.decodeByteArray(data, 0, data.length, options));
     }
 
+    /** A cape picture (22x17, or 64x32 with nothing on the right) is easy to pick as a skin by mistake */
+    public static boolean looksLikeCape(@Nullable Bitmap b) {
+        if(b == null) return false;
+        int w = b.getWidth(), h = b.getHeight();
+        if(w * 17 == h * 22) return true;
+        if(w != 2 * h || w < 64) return false;
+        int[] row = new int[w];
+        int from = w * 3 / 4;
+        for(int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            for(int x = from; x < w; x++) if((row[x] >>> 24) > 16) return false;
+        }
+        return true;
+    }
+
     public static byte[] encodePng(Bitmap skin) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if(!skin.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new IOException("Could not encode the skin.");

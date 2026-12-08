@@ -378,9 +378,27 @@ public class WardrobeFragment extends Fragment {
                     out.write(buffer, 0, read);
                     if(out.size() > MAX_IMPORT_BYTES) throw new IOException("The file is too big to be a skin.");
                 }
-                Bitmap skin = SkinStore.decodeBytes(out.toByteArray());
-                String fileName = Tools.getFileName(context, uri);
-                String name = fileName == null ? "Imported skin" : fileName.replaceFirst("\\.[A-Za-z0-9]+$", "");
+                final byte[] data = out.toByteArray();
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inScaled = false;
+                Bitmap raw = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                final String fileName = Tools.getFileName(context, uri);
+                final String name = fileName == null ? "Imported skin" : fileName.replaceFirst("\\.[A-Za-z0-9]+$", "");
+                if(SkinStore.looksLikeCape(raw)) {
+                    ui(() -> askCapeInstead(data, name));
+                    return;
+                }
+                deliverSkinBytes(data, name);
+            } catch (IOException | RuntimeException e) {
+                failedFetch(e);
+            }
+        });
+    }
+
+    private void deliverSkinBytes(byte[] data, String name) {
+        MojoApplication.sExecutorService.execute(() -> {
+            try {
+                Bitmap skin = SkinStore.decodeBytes(data);
                 boolean slim = SkinStore.detectSlim(skin);
                 // A file on the phone has no public link, so Auto Skin cannot use it
                 ui(() -> deliver(skin, slim, null, name));
@@ -388,6 +406,28 @@ public class WardrobeFragment extends Fragment {
                 failedFetch(e);
             }
         });
+    }
+
+    /** The picture is shaped like a cape: offer to use it as one */
+    private void askCapeInstead(byte[] data, String name) {
+        if(!isAdded()) return;
+        final Account account = mAccount;
+        boolean canUse = account != null && account.authType != git.artdeell.mojo.authenticator.AuthType.MICROSOFT;
+        AlertDialog.Builder b = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.spirit_import_cape_title)
+                .setMessage(canUse ? R.string.spirit_import_cape_msg : R.string.spirit_import_cape_msg_ms)
+                .setNeutralButton(R.string.spirit_import_cape_skin, (d, w) -> deliverSkinBytes(data, name))
+                .setNegativeButton(android.R.string.cancel, null);
+        if(canUse) b.setPositiveButton(R.string.spirit_import_cape_use, (d, w) -> MojoApplication.sExecutorService.execute(() -> {
+            try {
+                SkinStore.saveCape(account, data);
+                ui(() -> { if(mPreview != null) mPreview.setCape(localCape()); });
+                toast(getString(R.string.spirit_cape_local_done));
+            } catch (IOException | RuntimeException e) {
+                toast(getString(R.string.spirit_cape_failed, messageOf(e)));
+            }
+        }));
+        b.show();
     }
 
     // ---------------------------------------------------------------- library

@@ -30,6 +30,15 @@ public class SkinPreviewView extends View {
     private static final int MAX_BUFFER_PIXELS = 600_000;
     private static final float EDGE = 0.004f;
 
+    // ---- cape: a chain of links hanging from the shoulders, moved by a small spring simulation
+    private static final int CAPE_SEGS = 8;
+    private static final float CAPE_LINK = 16f / CAPE_SEGS;
+    private static final float CAPE_THICK = 1.5f;
+    /** Hinge: just outside the jacket layer (it reaches z = -2.5), so the cape never sinks into the body */
+    private static final float HINGE_Y = 24f, HINGE_Z = -2.62f;
+    private static final float REST_FIRST = 0.10f, REST_OTHER = 0.012f, MIN_ANGLE = 0.03f;
+    private static final float K_PITCH = 140f, C_PITCH = 7f, GRAVITY = 45f, K_TWIST = 90f, C_TWIST = 5f;
+
     // Shared by all views: they are only ever drawn one after the other on the main thread
     private static int[] sColor = new int[0];
     private static float[] sDepth = new float[0];
@@ -44,6 +53,13 @@ public class SkinPreviewView extends View {
     private int mSkinW, mSkinH, mCapeW, mCapeH;
     private boolean mSlim;
     private List<Face> mFaces = new ArrayList<>();
+    private final List<Face> mCapeFaces = new ArrayList<>();
+    private final float[] mCapePitch = new float[CAPE_SEGS], mCapePitchV = new float[CAPE_SEGS];
+    private final float[] mCapeTwist = new float[CAPE_SEGS], mCapeTwistV = new float[CAPE_SEGS];
+    private final float[] mRot = new float[9];
+    private float mPrevYaw, mClock;
+    private boolean mStill, mCapeMoving;
+    private float mCosY, mSinY, mCosP, mSinP, mUnit, mCx, mCy, mLit;
     private String mPlaceholder = "";
 
     private Bitmap mFrame;
@@ -135,6 +151,7 @@ public class SkinPreviewView extends View {
     /** A still picture (for lists): no turning, no touch, seen from the front or, with fromBack, from behind */
     public void setStill(boolean fromBack) {
         mAutoSpin = false;
+        mStill = true;
         mYaw = fromBack ? 155f : -28f;
         setEnabled(false);
         redraw();
@@ -318,36 +335,157 @@ public class SkinPreviewView extends View {
             addBox(faces, 0, 0, -2, 4, 12, 4, layer == 0 ? 16 : 0, 48, g);
             tag(faces, start, LEFT_LEG, layer);
         }
-        if(mCape != null) addCape(faces);
         mFaces = faces;
+        buildCape();
     }
 
-    /**
-     * The cape is a thin box (10 wide, 16 tall, 1 deep) hanging a little behind the back. Its outer side is the
-     * (1,1) 10x16 part of the cape picture, the side facing the body is the (12,1) part, plus top, bottom and edges.
-     */
-    private static void addCape(List<Face> out) {
-        final float z0 = -3.2f, z1 = -2.2f, top = 24f, bottom = 8f, h = top - bottom;
-        // outside, seen from behind: u grows toward -x
-        out.add(capeFace(5, top, z0, -10, 0, 0, 0, -h, 0, 0, 0, -1, 1, 1, 10, 16));
-        // inside, seen from the front: u grows toward +x
-        out.add(capeFace(-5, top, z1, 10, 0, 0, 0, -h, 0, 0, 0, 1, 12, 1, 10, 16));
-        // character's left edge (+x) and right edge (-x)
-        out.add(capeFace(5, top, z1, 0, 0, -1, 0, -h, 0, 1, 0, 0, 11, 1, 1, 16));
-        out.add(capeFace(-5, top, z0, 0, 0, 1, 0, -h, 0, -1, 0, 0, 0, 1, 1, 16));
-        // top and bottom
-        out.add(capeFace(-5, top, z0, 10, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 10, 1));
-        out.add(capeFace(-5, bottom, z1, 10, 0, 0, 0, 0, -1, 0, -1, 0, 11, 0, 10, 1));
+    private void resetCape() {
+        for(int i = 0; i < CAPE_SEGS; i++) {
+            mCapePitch[i] = i == 0 ? REST_FIRST : REST_OTHER;
+            mCapePitchV[i] = 0;
+            mCapeTwist[i] = 0;
+            mCapeTwistV[i] = 0;
+        }
     }
 
-    private static Face capeFace(float ox, float oy, float oz, float ux, float uy, float uz,
-                                 float vx, float vy, float vz, float nx, float ny, float nz,
-                                 int sx, int sy, int sw, int sh) {
-        Face f = face(ox, oy, oz, ux, uy, uz, vx, vy, vz, nx, ny, nz, sx, sy, sw, sh);
+    /** The faces of the cape: for every link an inner, outer and two edge faces, plus the top and the bottom */
+    private void buildCape() {
+        mCapeFaces.clear();
+        if(mCape == null) return;
+        final int rows = 16 / CAPE_SEGS;
+        for(int i = 0; i < CAPE_SEGS; i++) {
+            mCapeFaces.add(capeFace(12, 1 + i * rows, 10, rows));   // side that faces the body
+            mCapeFaces.add(capeFace(1, 1 + i * rows, 10, rows));    // outside
+            mCapeFaces.add(capeFace(11, 1 + i * rows, 1, rows));    // edge on the character's left
+            mCapeFaces.add(capeFace(0, 1 + i * rows, 1, rows));     // edge on the character's right
+        }
+        mCapeFaces.add(capeFace(1, 0, 10, 1));    // top
+        mCapeFaces.add(capeFace(11, 0, 10, 1));   // bottom
+    }
+
+    private static Face capeFace(int sx, int sy, int sw, int sh) {
+        Face f = new Face();
+        f.sx = sx; f.sy = sy; f.sw = sw; f.sh = sh;
         f.cape = true;
         f.part = BODY;
         f.layer = 0;
         return f;
+    }
+
+    /**
+     * Moves the cape links one frame forward. Every link is a damped spring that swings out when the model turns
+     * (the cape trails behind), is pulled down by gravity, twists a little the other way, and may not go into the body.
+     * While the model turns on its own a light breeze keeps the cape alive.
+     */
+    private void stepCape(float dt, float yawVel, boolean breeze) {
+        final float h = 1f / 120f;
+        int steps = Math.max(1, Math.min(6, (int) Math.ceil(dt / h)));
+        float hh = dt / steps;
+        yawVel = Math.max(-6f, Math.min(6f, yawVel));
+        float speed = Math.abs(yawVel);
+        float energy = 0;
+        for(int s = 0; s < steps; s++) {
+            mClock += hh;
+            float prev = 0;
+            for(int i = 0; i < CAPE_SEGS; i++) {
+                float w = (i + 1f) / CAPE_SEGS;
+                float rest = i == 0 ? REST_FIRST : REST_OTHER;
+                float abs = prev + mCapePitch[i];
+                float acc = -K_PITCH * (mCapePitch[i] - rest) - C_PITCH * mCapePitchV[i] - GRAVITY * (float) Math.sin(abs - 0.03f);
+                acc += 10f * speed * w;
+                float tacc = -K_TWIST * mCapeTwist[i] - C_TWIST * mCapeTwistV[i] - 14f * yawVel * w;
+                if(breeze) {
+                    acc += 9f * w * (float) Math.sin(mClock * 2.3f + i * 0.6f);
+                    tacc += 7f * w * (float) Math.sin(mClock * 1.7f + i * 0.9f + 1.3f);
+                }
+                mCapePitchV[i] += acc * hh;
+                mCapePitch[i] += mCapePitchV[i] * hh;
+                mCapeTwistV[i] += tacc * hh;
+                mCapeTwist[i] += mCapeTwistV[i] * hh;
+                if(mCapePitch[i] > 0.7f) { mCapePitch[i] = 0.7f; mCapePitchV[i] = 0; }
+                if(mCapeTwist[i] > 0.4f) { mCapeTwist[i] = 0.4f; mCapeTwistV[i] = 0; }
+                if(mCapeTwist[i] < -0.4f) { mCapeTwist[i] = -0.4f; mCapeTwistV[i] = 0; }
+                // the body is in the way: the cape never leans in toward it
+                if(prev + mCapePitch[i] < MIN_ANGLE) {
+                    mCapePitch[i] = MIN_ANGLE - prev;
+                    if(mCapePitchV[i] < 0) mCapePitchV[i] = 0;
+                }
+                prev += mCapePitch[i];
+                energy += Math.abs(mCapePitchV[i]) + Math.abs(mCapeTwistV[i]);
+            }
+        }
+        mCapeMoving = breeze || energy / (steps * CAPE_SEGS) > 0.02f;
+    }
+
+    private void rotX(float a) {
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        for(int r = 0; r < 3; r++) {
+            float c1 = mRot[r * 3 + 1], c2 = mRot[r * 3 + 2];
+            mRot[r * 3 + 1] = c1 * c + c2 * s;
+            mRot[r * 3 + 2] = -c1 * s + c2 * c;
+        }
+    }
+
+    private void rotY(float a) {
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        for(int r = 0; r < 3; r++) {
+            float c0 = mRot[r * 3], c2 = mRot[r * 3 + 2];
+            mRot[r * 3] = c0 * c - c2 * s;
+            mRot[r * 3 + 2] = c0 * s + c2 * c;
+        }
+    }
+
+    /** Puts a cape face in model space: the corner and edges are given in the link's own frame (hx, hy, hz = hinge) */
+    private void place(Face f, float hx, float hy, float hz, float ox, float oy, float oz,
+                       float ux, float uy, float uz, float vx, float vy, float vz,
+                       float nx, float ny, float nz) {
+        final float[] r = mRot;
+        f.ox = hx + r[0] * ox + r[1] * oy + r[2] * oz;
+        f.oy = hy + r[3] * ox + r[4] * oy + r[5] * oz;
+        f.oz = hz + r[6] * ox + r[7] * oy + r[8] * oz;
+        f.ux = r[0] * ux + r[1] * uy + r[2] * uz;
+        f.uy = r[3] * ux + r[4] * uy + r[5] * uz;
+        f.uz = r[6] * ux + r[7] * uy + r[8] * uz;
+        f.vx = r[0] * vx + r[1] * vy + r[2] * vz;
+        f.vy = r[3] * vx + r[4] * vy + r[5] * vz;
+        f.vz = r[6] * vx + r[7] * vy + r[8] * vz;
+        f.nx = r[0] * nx + r[1] * ny + r[2] * nz;
+        f.ny = r[3] * nx + r[4] * ny + r[5] * nz;
+        f.nz = r[6] * nx + r[7] * ny + r[8] * nz;
+    }
+
+    /** Lays the links out from the shoulders down, using the current angles */
+    private void poseCape() {
+        if(mCapeFaces.isEmpty()) return;
+        java.util.Arrays.fill(mRot, 0);
+        mRot[0] = mRot[4] = mRot[8] = 1;
+        float hx = 0, hy = HINGE_Y, hz = HINGE_Z;
+        final float L = CAPE_LINK + 0.05f, T = CAPE_THICK, W = 5f;
+        for(int i = 0; i < CAPE_SEGS; i++) {
+            rotX(mCapePitch[i]);
+            rotY(mCapeTwist[i]);
+            int k = i * 4;
+            // inside (faces the body, normal +z): u grows toward +x
+            place(mCapeFaces.get(k), hx, hy, hz, -W, 0, 0, 2 * W, 0, 0, 0, -L, 0, 0, 0, 1);
+            // outside (normal -z), seen from behind: u grows toward -x
+            place(mCapeFaces.get(k + 1), hx, hy, hz, W, 0, -T, -2 * W, 0, 0, 0, -L, 0, 0, 0, -1);
+            // edge on +x: u runs from the body side to the outside
+            place(mCapeFaces.get(k + 2), hx, hy, hz, W, 0, 0, 0, 0, -T, 0, -L, 0, 1, 0, 0);
+            // edge on -x
+            place(mCapeFaces.get(k + 3), hx, hy, hz, -W, 0, -T, 0, 0, T, 0, -L, 0, -1, 0, 0);
+            if(i == 0) {
+                // top: v runs toward the body
+                place(mCapeFaces.get(CAPE_SEGS * 4), hx, hy, hz, -W, 0, -T, 2 * W, 0, 0, 0, 0, T, 0, 1, 0);
+            }
+            if(i == CAPE_SEGS - 1) {
+                // bottom: v runs toward the outside
+                place(mCapeFaces.get(CAPE_SEGS * 4 + 1), hx, hy, hz, -W, -L, 0, 2 * W, 0, 0, 0, 0, -T, 0, -1, 0);
+            }
+            // next link hangs from the bottom of this one
+            hx += mRot[1] * -CAPE_LINK;
+            hy += mRot[4] * -CAPE_LINK;
+            hz += mRot[7] * -CAPE_LINK;
+        }
     }
 
     private static void tag(List<Face> faces, int from, int part, int layer) {
@@ -443,14 +581,21 @@ public class SkinPreviewView extends View {
             if(mYaw > 360f) mYaw -= 360f;
             mDirty = true;
         }
+        if(mCape != null && !mStill && dt > 0f) {
+            float turned = mYaw - mPrevYaw;
+            if(turned > 180f) turned -= 360f; else if(turned < -180f) turned += 360f;
+            stepCape(dt, (float) Math.toRadians(turned) / dt, mAutoSpin && !mEditMode);
+            mDirty = true;
+        }
+        mPrevYaw = mYaw;
         if(mTexDirty) readTextures();
         if(mDirty || mFrame == null) render();
 
         mDst.set(0, 0, getWidth(), getHeight());
         canvas.drawBitmap(mFrame, null, mDst, mPaint);
 
-        // Keep turning while nobody is dragging (about 30 frames a second is smooth and saves battery)
-        if(mAutoSpin) postInvalidateDelayed(33);
+        // Keep going while the model turns on its own or the cape is still swinging (about 30 frames a second)
+        if(mAutoSpin || mCapeMoving) postInvalidateDelayed(33);
     }
 
     private void render() {
@@ -467,34 +612,42 @@ public class SkinPreviewView extends View {
         java.util.Arrays.fill(sDepth, 0, n, -Float.MAX_VALUE);
 
         // The model is 32 units tall and 16 wide; fit it with a little margin
-        float unit = Math.min(h / 36f, w / 24f) * mZoom;
-        float cx = w / 2f, cy = h / 2f + 16f * unit;
+        mUnit = Math.min(h / 36f, w / 24f) * mZoom;
+        mCx = w / 2f;
+        mCy = h / 2f + 16f * mUnit;
         double yaw = Math.toRadians(mYaw), pitch = Math.toRadians(mPitch);
-        float cosY = (float) Math.cos(yaw), sinY = (float) Math.sin(yaw);
-        float cosP = (float) Math.cos(pitch), sinP = (float) Math.sin(pitch);
-        float lit = mEditMode ? 0.15f : 0.38f;
+        mCosY = (float) Math.cos(yaw); mSinY = (float) Math.sin(yaw);
+        mCosP = (float) Math.cos(pitch); mSinP = (float) Math.sin(pitch);
+        mLit = mEditMode ? 0.15f : 0.38f;
 
         mVisible.clear();
-        for(Face f : mFaces) {
-            if(!mPartOn[f.part] || (mLayerMode == LAYER_BASE && f.layer == 1)) continue;
-            // Faces that look away are skipped
-            float x1 = f.nx * cosY + f.nz * sinY;
-            float z1 = -f.nx * sinY + f.nz * cosY;
-            float ny = f.ny * cosP - z1 * sinP;
-            float nz = f.ny * sinP + z1 * cosP;
-            if(nz <= 0.0001f) continue;
-            // Light from the upper left in front of the model: faces turned toward it are brighter
-            float dot = -0.35f * x1 + 0.55f * ny + 0.76f * nz;
-            f.shade = (1f - lit) + lit * Math.max(0f, dot);
-            project(f.ox, f.oy, f.oz, f, 0, cosY, sinY, cosP, sinP, unit, cx, cy);
-            project(f.ox + f.ux, f.oy + f.uy, f.oz + f.uz, f, 1, cosY, sinY, cosP, sinP, unit, cx, cy);
-            project(f.ox + f.vx, f.oy + f.vy, f.oz + f.vz, f, 2, cosY, sinY, cosP, sinP, unit, cx, cy);
-            mVisible.add(f);
+        for(Face f : mFaces) prepare(f);
+        if(mCape != null) {
+            poseCape();
+            for(Face f : mCapeFaces) prepare(f);
         }
         for(int i = 0; i < mVisible.size(); i++) raster(mVisible.get(i), w, h);
 
         mFrame.setPixels(sColor, 0, w, 0, 0, w, h);
         mDirty = false;
+    }
+
+    /** Decides whether a face is seen, lights it and puts its corners on the screen */
+    private void prepare(Face f) {
+        if(!mPartOn[f.part] || (mLayerMode == LAYER_BASE && f.layer == 1)) return;
+        // Faces that look away are skipped
+        float x1 = f.nx * mCosY + f.nz * mSinY;
+        float z1 = -f.nx * mSinY + f.nz * mCosY;
+        float ny = f.ny * mCosP - z1 * mSinP;
+        float nz = f.ny * mSinP + z1 * mCosP;
+        if(nz <= 0.0001f) return;
+        // Light from the upper left in front of the model: faces turned toward it are brighter
+        float dot = -0.35f * x1 + 0.55f * ny + 0.76f * nz;
+        f.shade = (1f - mLit) + mLit * Math.max(0f, dot);
+        project(f.ox, f.oy, f.oz, f, 0, mCosY, mSinY, mCosP, mSinP, mUnit, mCx, mCy);
+        project(f.ox + f.ux, f.oy + f.uy, f.oz + f.uz, f, 1, mCosY, mSinY, mCosP, mSinP, mUnit, mCx, mCy);
+        project(f.ox + f.vx, f.oy + f.vy, f.oz + f.vz, f, 2, mCosY, mSinY, mCosP, mSinP, mUnit, mCx, mCy);
+        mVisible.add(f);
     }
 
     private void raster(Face f, int w, int h) {

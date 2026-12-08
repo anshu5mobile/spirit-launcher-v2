@@ -168,6 +168,15 @@ public class SkinEditorActivity extends AppCompatActivity {
         root.addView(bottom);
 
         setContentView(root);
+        // Draw below the status bar and above the gesture bar instead of under them
+        final int padL = root.getPaddingLeft(), padT = root.getPaddingTop(), padR = root.getPaddingRight(), padB = root.getPaddingBottom();
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(padL + bars.left, padT + bars.top, padR + bars.right, padB + bars.bottom);
+            return insets;
+        });
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
         selectTool(SkinEditorView.PEN);
         setMode3d(getSharedPreferences("spirit_editor", MODE_PRIVATE).getBoolean("mode3d", true));
         updateColor();
