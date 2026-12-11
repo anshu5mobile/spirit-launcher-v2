@@ -743,14 +743,8 @@ public class WardrobeFragment extends Fragment {
     }
 
     private void applyLocal(Account account, Bitmap bitmap, boolean slim, @Nullable String url, @Nullable String name) {
-        MojoApplication.sExecutorService.execute(() -> {
-            try {
-                // The game shows this skin through the launcher's skin server: nothing is put in the game folder
-                finishApplied(account, bitmap, slim, url, name);
-            } catch (IOException e) {
-                toast(getString(R.string.spirit_skin_apply_failed, messageOf(e)));
-            }
-        });
+        // The game shows this skin through the launcher's skin server: nothing is put in the game folder
+        MojoApplication.sExecutorService.execute(() -> finishApplied(account, bitmap, slim, url, name));
     }
 
     /** CustomSkinLoader reads skins/<name>.png from its LocalSkin folder, it works out slim arms by itself */
