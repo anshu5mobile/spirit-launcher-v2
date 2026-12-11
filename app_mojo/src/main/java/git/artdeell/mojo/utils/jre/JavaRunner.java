@@ -326,7 +326,7 @@ public class JavaRunner {
         if(runtime.javaVersion < 19) return;
         // Off by default: the first try made the VM stop with "Must enable AllowArchivingWithJavaAgent" when a Java agent
         // (skin server, Cacio) was running, so it is never used together with an agent.
-        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritClassCache", false)) return;
+        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritClassCache", true)) return;
         if(hasArg(args, "-javaagent:")) return;
         if(hasArg(args, "-Xshare") || hasArg(args, "-XX:SharedArchiveFile") || hasArg(args, "-XX:ArchiveClassesAtExit")
                 || hasArg(args, "-XX:+AutoCreateSharedArchive")) return;

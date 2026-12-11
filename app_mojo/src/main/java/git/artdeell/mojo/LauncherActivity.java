@@ -174,10 +174,10 @@ public class LauncherActivity extends BaseActivity {
 
     /** Applies the launcher screen layout choice from Settings: portrait, landscape or auto (follow the phone) */
     private void applyLayoutMode() {
-        String mode = git.artdeell.mojo.prefs.LauncherPreferences.DEFAULT_PREF.getString("spiritLayoutMode", "auto");
+        String mode = git.artdeell.mojo.prefs.LauncherPreferences.DEFAULT_PREF.getString("spiritLayoutMode", "portrait");
         int wanted = "portrait".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 : "landscape".equals(mode) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         if(getRequestedOrientation() != wanted) setRequestedOrientation(wanted);
     }
 
@@ -219,10 +219,16 @@ public class LauncherActivity extends BaseActivity {
         if(hasFocus) applyImmersive();
     }
 
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener mLayoutListener = (prefs, key) -> {
+        if("spiritLayoutMode".equals(key)) applyLayoutMode();
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applyLayoutMode();
+        // Switching Portrait / Landscape in Settings turns the screen right away
+        git.artdeell.mojo.prefs.LauncherPreferences.DEFAULT_PREF.registerOnSharedPreferenceChangeListener(mLayoutListener);
         setContentView(R.layout.activity_mojo_ui);
         setupCutoutPadding();
         applyImmersive();
@@ -294,6 +300,7 @@ public class LauncherActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        git.artdeell.mojo.prefs.LauncherPreferences.DEFAULT_PREF.unregisterOnSharedPreferenceChangeListener(mLayoutListener);
         mProgressLayout.cleanUpObservers();
         ProgressKeeper.removeTaskCountListener(mProgressLayout);
         ProgressKeeper.removeTaskCountListener(mProgressServiceKeeper);

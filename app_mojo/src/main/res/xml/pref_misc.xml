@@ -6,7 +6,7 @@
 
     <PreferenceCategory android:title="@string/preference_category_miscellaneous">
         <androidx.preference.ListPreference
-            android:defaultValue="auto"
+            android:defaultValue="portrait"
             android:icon="@drawable/ic_px_sliders"
             android:key="spiritLayoutMode"
             android:entries="@array/spirit_layout_mode_names"
@@ -47,12 +47,6 @@
             android:icon="@drawable/ic_microphone"
             android:title="@string/preference_microphone_access_title"
             android:summary="@string/preference_microphone_access_description" />
-        <SwitchPreferenceCompat
-            android:key="spiritVoiceDenoise"
-            android:icon="@drawable/ic_microphone"
-            android:defaultValue="true"
-            android:title="@string/spirit_voice_denoise_title"
-            android:summary="@string/spirit_voice_denoise_desc" />
         <Preference
             android:key="spiritCursorPick"
             android:icon="@drawable/ic_mouse_pointer"
@@ -78,29 +72,11 @@
             android:title="@string/spirit_own_nametag_title"
             android:summary="@string/spirit_own_nametag_desc" />
         <SwitchPreferenceCompat
-            android:key="spiritClassCache"
-            android:icon="@drawable/ic_px_zap"
-            android:defaultValue="false"
-            android:title="@string/spirit_class_cache_title"
-            android:summary="@string/spirit_class_cache_desc" />
-        <SwitchPreferenceCompat
-            android:key="spiritSmoothGc"
-            android:icon="@drawable/ic_px_zap"
-            android:defaultValue="true"
-            android:title="@string/spirit_smooth_gc_title"
-            android:summary="@string/spirit_smooth_gc_desc" />
-        <SwitchPreferenceCompat
             android:key="spiritHideModUpdates2"
             android:icon="@drawable/ic_px_zap"
             android:defaultValue="true"
             android:title="@string/spirit_hide_mod_updates_title"
             android:summary="@string/spirit_hide_mod_updates_desc" />
-        <SwitchPreferenceCompat
-            android:key="spiritVoiceEcho"
-            android:icon="@drawable/ic_microphone"
-            android:defaultValue="false"
-            android:title="@string/spirit_voice_echo_title"
-            android:summary="@string/spirit_voice_echo_desc" />
         <Preference
             android:key="runDataMigration"
             android:icon="@drawable/ic_px_data_import"

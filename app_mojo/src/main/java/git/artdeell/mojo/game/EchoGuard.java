@@ -21,7 +21,7 @@ public final class EchoGuard {
 
     public static void start(Context ctx, File gameDir) {
         try {
-            if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritVoiceEcho", false)) return;
+            if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritVoiceEcho", true)) return;
             if(!new File(gameDir, "config/voicechat").isDirectory()) return; // no voice chat mod in this instance
             AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             if(am == null) return;

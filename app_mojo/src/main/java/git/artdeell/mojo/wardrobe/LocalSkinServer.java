@@ -216,6 +216,12 @@ public final class LocalSkinServer {
             respond(out, 200, "image/png", readAll(png));
             return;
         }
+        if(path.startsWith("/sessionserver/session/minecraft/join")) {
+            // Joining a server: there is no real session behind an offline player. Answer "ok" so the game goes on and
+            // the server itself decides (offline servers let you in, premium servers say so with their own message).
+            respond(out, 204, "application/json", new byte[0]);
+            return;
+        }
         if(path.startsWith("/authserver") || path.startsWith("/minecraftservices")) {
             // no real account behind an offline player: the game treats this like being offline
             json(out, 401, "{\"error\":\"UnauthorizedOperationException\",\"errorMessage\":\"Offline account\"}");

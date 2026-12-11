@@ -80,12 +80,10 @@
     <string name="spirit_layout_landscape">Landscape</string>
     <string name="spirit_layout_auto">Auto</string>
     <string-array name="spirit_layout_mode_names">
-        <item>@string/spirit_layout_auto</item>
         <item>@string/spirit_layout_portrait</item>
         <item>@string/spirit_layout_landscape</item>
     </string-array>
     <string-array name="spirit_layout_mode_values">
-        <item>auto</item>
         <item>portrait</item>
         <item>landscape</item>
     </string-array>
