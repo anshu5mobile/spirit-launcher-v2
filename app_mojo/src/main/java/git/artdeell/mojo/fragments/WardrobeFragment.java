@@ -322,8 +322,8 @@ public class WardrobeFragment extends Fragment {
             return;
         }
         mAddOnly = false;
-        promptText(R.string.spirit_skin_save_title, R.string.spirit_skin_name_hint, InputType.TYPE_CLASS_TEXT, name, text -> {
-            final String finalName = text.isEmpty() ? getString(R.string.spirit_skin_unnamed) : text;
+        promptText(R.string.spirit_skin_save_title, R.string.spirit_skin_name_hint, InputType.TYPE_CLASS_TEXT, SkinStore.nextName(SkinStore.KIND_SKIN), text -> {
+            final String finalName = text.isEmpty() ? null : text;
             MojoApplication.sExecutorService.execute(() -> {
                 try {
                     SkinStore.add(finalName, bitmap, url, slim);
@@ -420,7 +420,7 @@ public class WardrobeFragment extends Fragment {
                 .setNegativeButton(android.R.string.cancel, null);
         if(canUse) b.setPositiveButton(R.string.spirit_import_cape_use, (d, w) -> MojoApplication.sExecutorService.execute(() -> {
             try {
-                SkinStore.saveCape(account, data);
+                SkinStore.wearCape(account, SkinStore.addCapeBytes(data));
                 ui(() -> { if(mPreview != null) mPreview.setCape(localCape()); });
                 toast(getString(R.string.spirit_cape_local_done));
             } catch (IOException | RuntimeException e) {
@@ -435,8 +435,8 @@ public class WardrobeFragment extends Fragment {
     private void saveToLibrary() {
         final Bitmap bitmap = mBitmap;
         if(bitmap == null) return;
-        promptText(R.string.spirit_skin_save_title, R.string.spirit_skin_name_hint, InputType.TYPE_CLASS_TEXT, mName, name -> {
-            final String finalName = name.isEmpty() ? getString(R.string.spirit_skin_unnamed) : name;
+        promptText(R.string.spirit_skin_save_title, R.string.spirit_skin_name_hint, InputType.TYPE_CLASS_TEXT, SkinStore.nextName(SkinStore.KIND_SKIN), name -> {
+            final String finalName = name.isEmpty() ? null : name;
             final String url = mUrl;
             final boolean slim = mSlim;
             MojoApplication.sExecutorService.execute(() -> {
@@ -487,6 +487,55 @@ public class WardrobeFragment extends Fragment {
         return tile;
     }
 
+    /** Two buttons on top of the library: Skins | Capes, so the player always knows which kind is shown */
+    private View libraryTabs(final boolean capes, final AlertDialog[] holder) {
+        Context c = requireContext();
+        float d = c.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout row = new android.widget.LinearLayout(c);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        for(int i = 0; i < 2; i++) {
+            final boolean cape = i == 1;
+            TextView tab = new TextView(c);
+            tab.setText(cape ? R.string.spirit_library_tab_capes : R.string.spirit_library_tab_skins);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setTextSize(14);
+            tab.setTypeface(null, android.graphics.Typeface.BOLD);
+            tab.setTextColor(androidx.core.content.ContextCompat.getColor(c, cape == capes ? R.color.spirit_lime : R.color.spirit_text_dim));
+            tab.setBackgroundResource(cape == capes ? R.drawable.spirit_card_selected_bg : R.drawable.spirit_card_bg);
+            tab.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
+            tab.setOnClickListener(v -> {
+                if(cape == capes) return;
+                if(holder[0] != null) holder[0].dismiss();
+                if(cape) openCapes(); else openLibrary();
+            });
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins((int) (4 * d), 0, (int) (4 * d), (int) (6 * d));
+            row.addView(tab, lp);
+        }
+        return row;
+    }
+
+    private AlertDialog showLibraryDialog(boolean capes, android.widget.GridLayout grid, AlertDialog[] holder,
+                                          int addLabel, Runnable onAdd, @Nullable Runnable onExtra, int extraLabel) {
+        final float d = getResources().getDisplayMetrics().density;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(requireContext());
+        scroll.addView(grid);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(requireContext());
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), 0);
+        content.addView(libraryTabs(capes, holder));
+        content.addView(scroll);
+        AlertDialog.Builder b = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.spirit_skin_library_title)
+                .setView(content)
+                .setPositiveButton(addLabel, (dd, w) -> onAdd.run())
+                .setNegativeButton(android.R.string.cancel, null);
+        if(onExtra != null) b.setNeutralButton(extraLabel, (dd, w) -> onExtra.run());
+        holder[0] = b.create();
+        holder[0].show();
+        return holder[0];
+    }
+
     private void openLibrary() {
         final Context appContext = requireContext().getApplicationContext();
         MojoApplication.sExecutorService.execute(() -> {
@@ -495,20 +544,12 @@ public class WardrobeFragment extends Fragment {
             // Pictures are read here, off the main thread
             final java.util.List<Bitmap> pictures = new ArrayList<>();
             for(SkinStore.Entry e : entries) pictures.add(SkinStore.load(e));
-            final Bitmap cape = localCape();
             ui(() -> {
                 final android.widget.GridLayout grid = new android.widget.GridLayout(requireContext());
                 grid.setColumnCount(2);
                 final float d = getResources().getDisplayMetrics().density;
                 final AlertDialog[] holder = new AlertDialog[1];
                 int margin = (int) (4 * d);
-                if(cape != null) {
-                    View t = libraryTile(getString(R.string.spirit_cape_title), mBitmap, mSlim, cape, true);
-                    t.setOnClickListener(v -> openCapes());
-                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-                    lp.setMargins(margin, margin, margin, margin);
-                    grid.addView(t, lp);
-                }
                 for(int i = 0; i < entries.size(); i++) {
                     final SkinStore.Entry e = entries.get(i);
                     String label = (e.fav ? "\u2605 " : "") + e.name + (e.slim ? "  (slim)" : "");
@@ -519,19 +560,101 @@ public class WardrobeFragment extends Fragment {
                     lp.setMargins(margin, margin, margin, margin);
                     grid.addView(t, lp);
                 }
-                android.widget.ScrollView scroll = new android.widget.ScrollView(requireContext());
-                scroll.addView(grid);
-                scroll.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), 0);
-                holder[0] = new AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.spirit_skin_library_title)
-                        .setView(scroll)
-                        .setPositiveButton(R.string.spirit_skin_add, (dd, w) -> addSkinToLibrary())
-                        .setNeutralButton(R.string.spirit_skin_history, (dd, w) -> openHistory())
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .create();
-                holder[0].show();
+                showLibraryDialog(false, grid, holder, R.string.spirit_skin_add, this::addSkinToLibrary, this::openHistory, R.string.spirit_skin_history);
             });
         });
+    }
+
+    /** The cape side of the library for offline and Ely.by accounts: capes are pictures kept in the launcher */
+    private void openCapeLibrary() {
+        final Account account = mAccount;
+        if(account == null) return;
+        MojoApplication.sExecutorService.execute(() -> {
+            SkinStore.importWornCape(account);
+            final List<SkinStore.Entry> entries = SkinStore.listCapes();
+            final java.util.List<Bitmap> pictures = new ArrayList<>();
+            for(SkinStore.Entry e : entries) pictures.add(SkinStore.load(e));
+            final String worn = SkinStore.wornCapeId(account);
+            ui(() -> {
+                if(!isAdded()) return;
+                final android.widget.GridLayout grid = new android.widget.GridLayout(requireContext());
+                grid.setColumnCount(2);
+                final float d = getResources().getDisplayMetrics().density;
+                final AlertDialog[] holder = new AlertDialog[1];
+                int margin = (int) (4 * d);
+                // "no cape" first, then every saved cape seen from behind on the skin that is worn now
+                for(int i = -1; i < entries.size(); i++) {
+                    final SkinStore.Entry e = i < 0 ? null : entries.get(i);
+                    String label = e == null ? getString(R.string.spirit_cape_none)
+                            : (e.id.equals(worn) ? "\u2713 " : "") + (e.fav ? "\u2605 " : "") + e.name;
+                    View t = libraryTile(label, mBitmap, mSlim, e == null ? null : pictures.get(i), true);
+                    t.setOnClickListener(v -> { if(holder[0] != null) holder[0].dismiss(); wearLibraryCape(account, e, e == null ? null : pictures.get(entries.indexOf(e))); });
+                    if(e != null) t.setOnLongClickListener(v -> { capeMenu(e, holder[0]); return true; });
+                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                    lp.setMargins(margin, margin, margin, margin);
+                    grid.addView(t, lp);
+                }
+                showLibraryDialog(true, grid, holder, R.string.spirit_cape_add, () -> mCapeLauncher.launch("image/*"),
+                        () -> startCapeEditor(null), R.string.spirit_cape_create);
+            });
+        });
+    }
+
+    private void wearLibraryCape(Account account, @Nullable SkinStore.Entry entry, @Nullable Bitmap picture) {
+        MojoApplication.sExecutorService.execute(() -> {
+            try {
+                if(entry == null) {
+                    SkinStore.clearCape(account);
+                    ui(() -> { if(mPreview != null) mPreview.setCape(null); });
+                    toast(getString(R.string.spirit_cape_local_removed));
+                } else {
+                    SkinStore.wearCape(account, entry);
+                    ui(() -> { if(mPreview != null) mPreview.setCape(picture); });
+                    toast(getString(R.string.spirit_cape_local_done));
+                }
+            } catch (IOException | RuntimeException e) {
+                toast(getString(R.string.spirit_cape_failed, messageOf(e)));
+            }
+        });
+    }
+
+    private void capeMenu(final SkinStore.Entry entry, final AlertDialog dialog) {
+        String favLabel = getString(entry.fav ? R.string.spirit_skin_unfavorite : R.string.spirit_skin_favorite);
+        String[] items = {getString(R.string.spirit_cape_edit), getString(R.string.spirit_library_rename), favLabel, getString(R.string.spirit_skin_delete)};
+        new AlertDialog.Builder(requireContext())
+                .setTitle(entry.name)
+                .setItems(items, (d, which) -> {
+                    if(which == 0) { if(dialog != null) dialog.dismiss(); startCapeEditor(entry); }
+                    else if(which == 1) promptText(R.string.spirit_library_rename, R.string.spirit_skin_name_hint, InputType.TYPE_CLASS_TEXT, entry.name, text -> {
+                        if(text.isEmpty()) return;
+                        MojoApplication.sExecutorService.execute(() -> {
+                            try { SkinStore.rename(entry.id, text); } catch (IOException e) { toast(messageOf(e)); }
+                            ui(() -> { if(dialog != null) dialog.dismiss(); openCapeLibrary(); });
+                        });
+                    });
+                    else if(which == 2) MojoApplication.sExecutorService.execute(() -> {
+                        try { SkinStore.setFavorite(entry.id, !entry.fav); } catch (IOException e) { toast(messageOf(e)); }
+                        ui(() -> { if(dialog != null) dialog.dismiss(); openCapeLibrary(); });
+                    });
+                    else new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.spirit_skin_delete_title)
+                            .setMessage(entry.name)
+                            .setPositiveButton(R.string.spirit_skin_delete, (dd, w) -> MojoApplication.sExecutorService.execute(() -> {
+                                try { SkinStore.remove(entry.id); toast(getString(R.string.spirit_skin_deleted)); }
+                                catch (IOException e) { toast(messageOf(e)); }
+                                ui(() -> { if(dialog != null) dialog.dismiss(); openCapeLibrary(); });
+                            }))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Opens the cape editor on a saved cape, or on an empty one */
+    private void startCapeEditor(@Nullable SkinStore.Entry entry) {
+        // Filled in together with the cape editor
+        git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_cape_edit, Toast.LENGTH_SHORT).show();
     }
 
     private void entryMenu(SkinStore.Entry entry, AlertDialog libraryDialog) {
@@ -913,7 +1036,8 @@ public class WardrobeFragment extends Fragment {
                 byte[] buf = new byte[8192];
                 int n;
                 while((n = in.read(buf)) > 0 && out.size() < 8 * 1024 * 1024) out.write(buf, 0, n);
-                git.artdeell.mojo.wardrobe.SkinStore.saveCape(account, out.toByteArray());
+                git.artdeell.mojo.wardrobe.SkinStore.Entry entry = git.artdeell.mojo.wardrobe.SkinStore.addCapeBytes(out.toByteArray());
+                git.artdeell.mojo.wardrobe.SkinStore.wearCape(account, entry);
                 ui(() -> { if(mPreview != null) mPreview.setCape(localCape()); });
                 toast(app.getString(R.string.spirit_cape_local_done));
             } catch (IOException | RuntimeException e) {
@@ -929,20 +1053,8 @@ public class WardrobeFragment extends Fragment {
     private void openCapes() {
         final Account account = mAccount;
         if(account != null && account.authType != git.artdeell.mojo.authenticator.AuthType.MICROSOFT) {
-            // Offline or Ely.by account: the cape is a picture from the phone, shown by the launcher's own skin server
-            String[] choices = { getString(R.string.spirit_cape_local_pick), getString(R.string.spirit_cape_local_remove) };
-            new AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.spirit_cape_title)
-                    .setItems(choices, (d, which) -> {
-                        if(which == 0) mCapeLauncher.launch("image/*");
-                        else {
-                            git.artdeell.mojo.wardrobe.SkinStore.clearCape(account);
-                            if(mPreview != null) mPreview.setCape(null);
-                            toast(getString(R.string.spirit_cape_local_removed));
-                        }
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            // Offline or Ely.by account: capes are pictures kept in the launcher's library, shown by its own skin server
+            openCapeLibrary();
             return;
         }
         if(account == null || account.authType != git.artdeell.mojo.authenticator.AuthType.MICROSOFT) {

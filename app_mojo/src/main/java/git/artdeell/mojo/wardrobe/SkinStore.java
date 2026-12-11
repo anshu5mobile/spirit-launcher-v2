@@ -47,7 +47,13 @@ public final class SkinStore {
         public long added;
         public boolean fav;
         public boolean builtin;
+        /** "cape" for a cape picture, anything else (or nothing, in older files) is a skin */
+        @Nullable public String kind;
+
+        public boolean isCape() { return KIND_CAPE.equals(kind); }
     }
+
+    public static final String KIND_SKIN = "skin", KIND_CAPE = "cape";
 
     /** One skin that was worn before */
     @Keep
@@ -106,7 +112,8 @@ public final class SkinStore {
 
     // ---------------------------------------------------------------- library
 
-    public static List<Entry> list() {
+    /** Every library entry, skins and capes */
+    private static List<Entry> readAll() {
         synchronized (LOCK) {
             File index = indexFile();
             if(!index.isFile()) return new ArrayList<>();
@@ -126,28 +133,78 @@ public final class SkinStore {
         }
     }
 
-    public static Entry add(String name, Bitmap skin, @Nullable String url, boolean slim) throws IOException {
+    /** The saved skins */
+    public static List<Entry> list() {
+        List<Entry> out = new ArrayList<>();
+        for(Entry e : readAll()) if(!e.isCape()) out.add(e);
+        return out;
+    }
+
+    /** The saved capes */
+    public static List<Entry> listCapes() {
+        List<Entry> out = new ArrayList<>();
+        for(Entry e : readAll()) if(e.isCape()) out.add(e);
+        return out;
+    }
+
+    /** The next free default name: skin-1, skin-2 ... or cape-1, cape-2 ... */
+    public static String nextName(String kind) {
+        String prefix = kind + "-";
+        int max = 0;
+        for(Entry e : readAll()) {
+            if(e.name == null || !e.name.startsWith(prefix) || !kind.equals(e.isCape() ? KIND_CAPE : KIND_SKIN)) continue;
+            try { max = Math.max(max, Integer.parseInt(e.name.substring(prefix.length()).trim())); }
+            catch (NumberFormatException ignored) { /* a name the player chose */ }
+        }
+        return prefix + (max + 1);
+    }
+
+    public static Entry add(@Nullable String name, Bitmap skin, @Nullable String url, boolean slim) throws IOException {
         synchronized (LOCK) {
             Entry entry = new Entry();
             entry.id = UUID.randomUUID().toString();
-            entry.name = name;
+            entry.name = name == null || name.trim().isEmpty() ? nextName(KIND_SKIN) : name.trim();
             entry.url = url;
             entry.slim = slim;
             entry.added = System.currentTimeMillis();
             writePng(pngFor(entry.id), skin);
-            List<Entry> entries = list();
+            List<Entry> entries = readAll();
             entries.add(0, entry);
             writeIndex(entries);
             return entry;
         }
     }
 
+    /** Saves a cape picture (64x32 or the 22x17 classic size) in the library */
+    public static Entry addCape(@Nullable String name, Bitmap cape) throws IOException {
+        synchronized (LOCK) {
+            Entry entry = new Entry();
+            entry.id = UUID.randomUUID().toString();
+            entry.kind = KIND_CAPE;
+            entry.name = name == null || name.trim().isEmpty() ? nextName(KIND_CAPE) : name.trim();
+            entry.added = System.currentTimeMillis();
+            writePng(pngFor(entry.id), cape);
+            List<Entry> entries = readAll();
+            entries.add(0, entry);
+            writeIndex(entries);
+            return entry;
+        }
+    }
+
+    public static void rename(String id, String name) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = readAll();
+            for(Entry e : entries) if(e.id.equals(id) && !e.builtin) e.name = name.trim();
+            writeIndex(entries);
+        }
+    }
+
     public static void remove(String id) throws IOException {
         synchronized (LOCK) {
-            for(Entry e : list()) {
+            for(Entry e : readAll()) {
                 if(e.id.equals(id) && e.builtin) throw new IOException("Built-in skins cannot be deleted.");
             }
-            List<Entry> entries = list();
+            List<Entry> entries = readAll();
             List<Entry> kept = new ArrayList<>(entries.size());
             for(Entry e : entries) if(!e.id.equals(id)) kept.add(e);
             writeIndex(kept);
@@ -158,7 +215,7 @@ public final class SkinStore {
 
     public static void setFavorite(String id, boolean fav) throws IOException {
         synchronized (LOCK) {
-            List<Entry> entries = list();
+            List<Entry> entries = readAll();
             for(Entry e : entries) if(e.id.equals(id)) e.fav = fav;
             writeIndex(entries);
         }
@@ -168,7 +225,7 @@ public final class SkinStore {
     public static void seedBuiltins(android.content.Context context) {
         synchronized (LOCK) {
             try {
-                List<Entry> entries = list();
+                List<Entry> entries = readAll();
                 String[][] items = {
                         {"builtin_owner", "owner.png", "SPIRITY_PLAYZZ (Owner)"},
                         {"builtin_dev", "developer.png", "ItsAnshuXD (Developer)"}
@@ -274,20 +331,82 @@ public final class SkinStore {
         return new File(activeDir(), accountKey(account) + ".png");
     }
 
+    /** The picture file of a library entry */
+    public static File entryFile(Entry entry) {
+        return pngFor(entry.id);
+    }
+
+    /** Puts a library cape on an offline / Ely.by account (the exact picture is copied, so the worn one can be recognised) */
+    public static void wearCape(Account account, Entry cape) throws IOException {
+        synchronized (LOCK) {
+            byte[] data = readBytes(pngFor(cape.id));
+            try(FileOutputStream out = new FileOutputStream(capeFile(account))) { out.write(data); }
+        }
+    }
+
+    /** The id of the library cape the account wears now, or null */
+    @Nullable
+    public static String wornCapeId(Account account) {
+        synchronized (LOCK) {
+            File worn = capeFile(account);
+            if(!worn.isFile()) return null;
+            try {
+                byte[] a = readBytes(worn);
+                for(Entry e : listCapes()) if(java.util.Arrays.equals(a, readBytes(pngFor(e.id)))) return e.id;
+            } catch (IOException ignored) { /* not recognised */ }
+            return null;
+        }
+    }
+
+    /** A cape worn before the library existed is put into it once, so it can be found again */
+    public static void importWornCape(Account account) {
+        synchronized (LOCK) {
+            try {
+                File worn = capeFile(account);
+                if(!worn.isFile() || wornCapeId(account) != null) return;
+                Bitmap b = BitmapFactory.decodeFile(worn.getAbsolutePath());
+                if(b == null) return;
+                Entry e = addCape(null, b);
+                wearCape(account, e);
+            } catch (IOException | RuntimeException ignored) { /* the library simply stays without it */ }
+        }
+    }
+
+    private static byte[] readBytes(File f) throws IOException {
+        try(InputStream in = new FileInputStream(f)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            return out.toByteArray();
+        }
+    }
+
     /** The cape picture of the account (may not exist) */
     public static File capeFile(Account account) {
         return new File(activeDir(), accountKey(account) + ".cape.png");
     }
 
-    /** Saves a cape for an offline account. A cape is 64x32 (or a bigger picture with the same shape), or the 22x17 classic size. */
-    public static void saveCape(Account account, byte[] png) throws IOException {
+    /** A cape is 64x32 (or a bigger picture with the same shape), or the 22x17 classic size. */
+    private static Bitmap decodeCape(byte[] png) throws IOException {
         Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
         if(b == null) throw new IOException("not a picture");
         boolean ok = (b.getWidth() == 22 && b.getHeight() == 17) || (b.getWidth() >= 64 && b.getWidth() == b.getHeight() * 2 && b.getWidth() % 64 == 0);
         if(!ok) throw new IOException("A cape must be 64x32 (or 22x17)");
+        return b;
+    }
+
+    /** Saves a cape for an offline account. */
+    public static void saveCape(Account account, byte[] png) throws IOException {
+        Bitmap b = decodeCape(png);
         synchronized (LOCK) {
             writePng(capeFile(account), b);
         }
+    }
+
+    /** Puts a cape picture in the library (named cape-1, cape-2 ...) and returns the new entry */
+    public static Entry addCapeBytes(byte[] png) throws IOException {
+        return addCape(null, decodeCape(png));
     }
 
     public static void clearCape(Account account) {

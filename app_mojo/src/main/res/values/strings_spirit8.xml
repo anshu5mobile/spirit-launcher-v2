@@ -36,7 +36,7 @@
     <string name="spirit_cursor_fail">Could not read that image</string>
     <string name="spirit_cape_local_pick">Choose a cape picture</string>
     <string name="spirit_cape_local_remove">Remove my cape</string>
-    <string name="spirit_cape_local_done">Cape saved. It shows up the next time the game starts.</string>
+    <string name="spirit_cape_local_done">Cape set. Join the world again to see it in game.</string>
     <string name="spirit_cape_local_removed">Cape removed</string>
     <string name="spirit_server_add">+ Server</string>
     <string name="spirit_server_add_title">Add a server</string>
@@ -118,4 +118,10 @@
     <string name="spirit_import_cape_use">Use as cape</string>
     <string name="spirit_import_cape_skin">Use as skin</string>
     <string name="spirit_autoskin_cape_note">Your own worlds always show your skin and cape from the launcher. On servers only the skin is shown: the cape does not appear there.</string>
+    <string name="spirit_library_tab_skins">Skins</string>
+    <string name="spirit_library_tab_capes">Capes</string>
+    <string name="spirit_library_rename">Rename</string>
+    <string name="spirit_cape_create">New cape</string>
+    <string name="spirit_cape_edit">Edit cape</string>
+    <string name="spirit_cape_add">Add cape</string>
 </resources>

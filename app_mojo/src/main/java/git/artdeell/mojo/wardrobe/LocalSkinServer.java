@@ -155,20 +155,38 @@ public final class LocalSkinServer {
             root.add("meta", meta);
             JsonArray domains = new JsonArray();
             domains.add("127.0.0.1");
+            // Skins of other (premium) players come straight from Mojang, see below
+            domains.add(".minecraft.net");
+            domains.add(".mojang.com");
             root.add("skinDomains", domains);
             json(out, 200, root.toString());
             return;
         }
         if(path.startsWith("/sessionserver/session/minecraft/profile/")) {
             String asked = noDashes(path.substring("/sessionserver/session/minecraft/profile/".length()));
-            if(!asked.equalsIgnoreCase(id)) { respond(out, 204, null, null); return; }
-            json(out, 200, profileJson(account, id, true));
+            // The player's own profile. An account switcher mod logs in again with the offline id of the same name,
+            // so that id is the same player too.
+            if(asked.equalsIgnoreCase(id) || asked.equalsIgnoreCase(offlineId(account.username))) {
+                json(out, 200, profileJson(account, asked, true));
+                return;
+            }
+            // Anybody else (another premium account in an account switcher, players on a server): ask Mojang
+            Reply r = forward("https://sessionserver.mojang.com", "GET", "/session/minecraft/profile/" + asked, query, null, null, null);
+            if(r.code == 200) respond(out, 200, r.type, r.data); else respond(out, 204, null, null);
             return;
         }
         if(method.equals("POST") && path.equals("/api/profiles/minecraft")) {
             // name -> id lookup: only this player is known
-            boolean asked = new String(body, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).contains("\"" + account.username.toLowerCase(Locale.ROOT) + "\"");
+            String names = new String(body, StandardCharsets.UTF_8);
+            boolean asked = names.toLowerCase(Locale.ROOT).contains("\"" + account.username.toLowerCase(Locale.ROOT) + "\"");
             JsonArray array = new JsonArray();
+            // Other names: Mojang knows them
+            Reply r = forward("https://api.mojang.com", "POST", "/profiles/minecraft", "", body, "application/json", null);
+            if(r.code == 200) {
+                try { array = new com.google.gson.Gson().fromJson(new String(r.data, StandardCharsets.UTF_8), JsonArray.class); }
+                catch (RuntimeException ignored) { array = new JsonArray(); }
+                if(array == null) array = new JsonArray();
+            }
             if(asked) {
                 JsonObject o = new JsonObject();
                 o.addProperty("id", id);
@@ -180,7 +198,11 @@ public final class LocalSkinServer {
         }
         if(path.startsWith("/api/users/profiles/minecraft/")) {
             String name = path.substring("/api/users/profiles/minecraft/".length());
-            if(!name.equalsIgnoreCase(account.username)) { respond(out, 204, null, null); return; }
+            if(!name.equalsIgnoreCase(account.username)) {
+                Reply r = forward("https://api.mojang.com", "GET", "/users/profiles/minecraft/" + name, "", null, null, null);
+                if(r.code == 200) respond(out, 200, r.type, r.data); else respond(out, 204, null, null);
+                return;
+            }
             JsonObject o = new JsonObject();
             o.addProperty("id", id);
             o.addProperty("name", account.username);
@@ -264,6 +286,8 @@ public final class LocalSkinServer {
                 JsonObject root = new com.google.gson.Gson().fromJson(new String(r.data, StandardCharsets.UTF_8), JsonObject.class);
                 JsonArray domains = root.has("skinDomains") && root.get("skinDomains").isJsonArray() ? root.getAsJsonArray("skinDomains") : new JsonArray();
                 domains.add("127.0.0.1");
+                domains.add(".minecraft.net");
+                domains.add(".mojang.com");
                 root.add("skinDomains", domains);
                 json(out, 200, root.toString());
                 return;
@@ -415,6 +439,11 @@ public final class LocalSkinServer {
             while((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
         return out.toByteArray();
+    }
+
+    /** The id the game itself gives an offline player of this name (also what account switcher mods use) */
+    private static String offlineId(String name) {
+        return noDashes(java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString());
     }
 
     private static String noDashes(String s) {
