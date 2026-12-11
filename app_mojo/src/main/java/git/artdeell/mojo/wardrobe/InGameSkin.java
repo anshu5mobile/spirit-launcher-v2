@@ -59,7 +59,6 @@ public final class InGameSkin {
             try {
                 Bitmap bitmap = SkinStore.load(entry);
                 if(bitmap == null) throw new IOException("file missing");
-                SkinStore.installDefaultSkinPack(gameDir, bitmap);
                 SkinStore.saveActive(account, bitmap, entry.name, entry.url, entry.slim);
                 account.updateFaceFromSkin(bitmap);
                 message = activity.getString(R.string.spirit_ingame_skin_done, entry.name);

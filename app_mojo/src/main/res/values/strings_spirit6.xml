@@ -7,9 +7,9 @@
     <string name="spirit_skin_history_empty">No skins worn yet.</string>
     <string name="spirit_skin_favorite">Add to favorites</string>
     <string name="spirit_skin_unfavorite">Remove from favorites</string>
-    <string name="spirit_compat_off">Auto Skin is off. Turn it on to send the skin command on servers.</string>
+    <string name="spirit_compat_off">Server skin is off. Turn it on to send the skin command on servers.</string>
     <string name="spirit_compat_nolink">Not ready: this skin has no public link yet. Use a username or URL skin, or apply it once to make a link.</string>
-    <string name="spirit_compat_microsoft">Premium account: servers already show your real skin. Auto Skin is only needed on offline-mode servers.</string>
+    <string name="spirit_compat_microsoft">Premium account: servers already show your real skin. Server skin is only needed on offline-mode servers.</string>
     <string name="spirit_compat_ready">Ready. Works on servers with a skin plugin (SkinsRestorer style). Already done on %1$d server(s).</string>
     <string name="spirit_editor_card_title">Skin editor</string>
     <string name="spirit_editor_card_sub">Paint your own skin</string>

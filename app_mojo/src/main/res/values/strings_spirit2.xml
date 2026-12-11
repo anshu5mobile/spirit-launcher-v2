@@ -21,9 +21,9 @@
     <string name="spirit_skin_url_sub">Paste a link to a skin image.</string>
     <string name="spirit_skin_library">Skin library</string>
     <string name="spirit_skin_library_sub">Save favourites and switch in one tap.</string>
-    <string name="spirit_autoskin">Auto Skin</string>
-    <string name="spirit_autoskin_sub">Applies your skin when a server does not</string>
-    <string name="spirit_autoskin_body">If your skin is not applied after joining, Spirit will send this command with your skin link:</string>
+    <string name="spirit_autoskin">Server skin</string>
+    <string name="spirit_autoskin_sub">Shows your skin to other players on servers</string>
+    <string name="spirit_autoskin_body">When you join a server, Spirit types this command once with your skin link, so everyone there sees your skin:</string>
     <string name="spirit_autoskin_cmd">/skin set &lt;your skin url&gt;</string>
     <string name="spirit_autoskin_note">Only on servers I allow</string>
     <string name="spirit_browse_title">Browse</string>

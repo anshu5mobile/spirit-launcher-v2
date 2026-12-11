@@ -449,79 +449,28 @@ public final class SkinStore {
         }
     }
 
-    // ---------------------------------------------------------------- default skin override (offline accounts)
+    // ---------------------------------------------------------------- old skin pack cleanup
 
     private static final String PACK_NAME = "SpiritSkin.zip";
 
     /**
-     * Writes a resource pack that replaces every default (Steve/Alex/...) skin with the chosen one and turns it on
-     * in options.txt. Offline accounts have no skin of their own, the game shows a default one, so this is what
-     * makes the skin visible in worlds and everywhere else.
+     * Older launcher builds put a resource pack in the game folder that replaced every default skin, so players who
+     * use a default skin looked like you. The skin now comes from the launcher's own skin server, so that pack is
+     * deleted and switched off again. Cheap enough to run at every game start.
      */
-    public static void installDefaultSkinPack(File gameDir, Bitmap skin) throws IOException {
-        File packs = new File(gameDir, "resourcepacks");
-        if(!packs.isDirectory() && !packs.mkdirs()) throw new IOException("Could not create " + packs);
-        byte[] png = encodePng(skin);
-        String[] names = {"steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri"};
-        try(java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(new FileOutputStream(new File(packs, PACK_NAME)))) {
-            // Minecraft 1.21.9+ dropped supported_formats and requires min_format/max_format: without them the pack is
-            // rejected and the default skin never changes. Older versions ignore the keys they do not know.
-            putEntry(zip, "pack.mcmeta", ("{\"pack\":{\"pack_format\":15,\"description\":\"Spirit Launcher skin\","
-                    + "\"supported_formats\":{\"min_inclusive\":15,\"max_inclusive\":999},"
-                    + "\"min_format\":15,\"max_format\":999}}").getBytes(StandardCharsets.UTF_8));
-            for(String n : names) {
-                putEntry(zip, "assets/minecraft/textures/entity/player/wide/" + n + ".png", png);
-                putEntry(zip, "assets/minecraft/textures/entity/player/slim/" + n + ".png", png);
-            }
-            putEntry(zip, "assets/minecraft/textures/entity/steve.png", png);
-            putEntry(zip, "assets/minecraft/textures/entity/alex.png", png);
-        }
-        enablePack(new File(gameDir, "options.txt"));
-    }
-
-    /**
-     * Rewrites the skin pack of an offline account at game start, so packs made by an older launcher build
-     * (with a pack.mcmeta new Minecraft versions reject) are fixed without applying the skin again.
-     */
-    public static void refreshDefaultSkinPack(File gameDir, git.artdeell.mojo.authenticator.accounts.Account account) {
+    public static void removeDefaultSkinPack(File gameDir) {
         try {
-            if(account == null || account.authType != git.artdeell.mojo.authenticator.AuthType.LOCAL) return;
-            if(!new File(gameDir, "resourcepacks/" + PACK_NAME).isFile()) return;
-            Active active = loadActive(account);
-            if(active == null || active.bitmap == null) return;
-            installDefaultSkinPack(gameDir, active.bitmap);
+            File pack = new File(gameDir, "resourcepacks/" + PACK_NAME);
+            if(pack.isFile() && !pack.delete()) pack.deleteOnExit();
+            File options = new File(gameDir, "options.txt");
+            if(!options.isFile()) return;
+            String text = readText(options);
+            String entry = "\"file/" + PACK_NAME + "\"";
+            if(!text.contains(entry)) return;
+            text = text.replace("," + entry, "").replace(entry + ",", "").replace(entry, "");
+            try(Writer writer = new OutputStreamWriter(new FileOutputStream(options), StandardCharsets.UTF_8)) {
+                writer.write(text);
+            }
         } catch (IOException | RuntimeException ignored) { /* the game still starts */ }
-    }
-
-    private static void putEntry(java.util.zip.ZipOutputStream zip, String name, byte[] data) throws IOException {
-        zip.putNextEntry(new java.util.zip.ZipEntry(name));
-        zip.write(data);
-        zip.closeEntry();
-    }
-
-    private static void enablePack(File options) throws IOException {
-        String entry = "\"file/" + PACK_NAME + "\"";
-        List<String> lines = new ArrayList<>();
-        if(options.isFile()) {
-            for(String l : readText(options).split("\r?\n")) lines.add(l);
-        }
-        boolean found = false;
-        for(int i = 0; i < lines.size(); i++) {
-            String l = lines.get(i);
-            if(!l.startsWith("resourcePacks:")) continue;
-            found = true;
-            if(l.contains(entry)) break;
-            int end = l.lastIndexOf(']');
-            if(end < 0) { lines.set(i, "resourcePacks:[\"vanilla\"," + entry + "]"); break; }
-            String head = l.substring(0, end);
-            lines.set(i, head + (head.endsWith("[") ? "" : ",") + entry + "]");
-            break;
-        }
-        if(!found) lines.add("resourcePacks:[\"vanilla\"," + entry + "]");
-        StringBuilder sb = new StringBuilder();
-        for(String l : lines) if(!l.isEmpty()) sb.append(l).append('\n');
-        try(Writer writer = new OutputStreamWriter(new FileOutputStream(options), StandardCharsets.UTF_8)) {
-            writer.write(sb.toString());
-        }
     }
 }

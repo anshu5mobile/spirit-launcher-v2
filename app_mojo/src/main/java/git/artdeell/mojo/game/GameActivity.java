@@ -148,7 +148,7 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
                 // No options.txt yet (first start) or unreadable: the game then runs with its own options
             }
         }
-        git.artdeell.mojo.wardrobe.SkinStore.refreshDefaultSkinPack(instance.getGameDirectory(), account);
+        git.artdeell.mojo.wardrobe.SkinStore.removeDefaultSkinPack(instance.getGameDirectory());
         if(LauncherPreferences.DEFAULT_PREF.getBoolean("spiritHideModUpdates2", true))
             ModUpdateConfig.silenceUpdatePopups(instance.getGameDirectory());
         VoiceChatConfig.applyDenoiser(instance.getGameDirectory(),

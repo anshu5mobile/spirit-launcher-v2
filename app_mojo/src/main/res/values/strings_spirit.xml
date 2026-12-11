@@ -9,7 +9,7 @@
     <string name="spirit_cc_sub">Edit and pick layouts</string>
     <string name="spirit_dir_sub">Open files folder</string>
     <string name="spirit_wardrobe">Wardrobe</string>
-    <string name="spirit_wardrobe_sub">Skins and Auto Skin</string>
+    <string name="spirit_wardrobe_sub">Skins and Server skin</string>
     <string name="spirit_browse">Browse</string>
     <string name="spirit_browse_sub">Mods, packs, shaders</string>
 </resources>

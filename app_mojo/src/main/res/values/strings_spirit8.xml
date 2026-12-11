@@ -117,4 +117,5 @@
     <string name="spirit_import_cape_msg_ms">The picture has the shape of a cape, not a skin. Premium capes come from your Microsoft account, so it cannot be used as a cape here. Use it as a skin anyway?</string>
     <string name="spirit_import_cape_use">Use as cape</string>
     <string name="spirit_import_cape_skin">Use as skin</string>
+    <string name="spirit_autoskin_cape_note">Your own worlds always show your skin and cape from the launcher. On servers only the skin is shown: the cape does not appear there.</string>
 </resources>

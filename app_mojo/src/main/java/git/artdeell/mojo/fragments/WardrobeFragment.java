@@ -745,10 +745,7 @@ public class WardrobeFragment extends Fragment {
     private void applyLocal(Account account, Bitmap bitmap, boolean slim, @Nullable String url, @Nullable String name) {
         MojoApplication.sExecutorService.execute(() -> {
             try {
-                BrowseTarget target = BrowseTarget.forSelectedInstance();
-                if(target != null) {
-                    SkinStore.installDefaultSkinPack(new File(target.gameDir.toString()), bitmap);
-                }
+                // The game shows this skin through the launcher's skin server: nothing is put in the game folder
                 finishApplied(account, bitmap, slim, url, name);
             } catch (IOException e) {
                 toast(getString(R.string.spirit_skin_apply_failed, messageOf(e)));
@@ -788,7 +785,7 @@ public class WardrobeFragment extends Fragment {
         if(mOfflineCard == null) return;
         final Account account = mAccount;
         boolean offline = account != null && account.authType == AuthType.LOCAL;
-        // The skin of an offline account now comes from a built-in resource pack: no skin mod to install any more
+        // The skin of an offline account comes from the launcher's own skin server: no skin mod or resource pack to install
         mOfflineCard.setVisibility(View.GONE);
         if(true) return;
         MojoApplication.sExecutorService.execute(() -> {
