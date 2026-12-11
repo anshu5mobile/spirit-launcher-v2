@@ -33,11 +33,11 @@ public class SkinPreviewView extends View {
     // ---- cape: a chain of links hanging from the shoulders, moved by a small spring simulation
     private static final int CAPE_SEGS = 8;
     private static final float CAPE_LINK = 16f / CAPE_SEGS;
-    private static final float CAPE_THICK = 1.5f;
+    private static final float CAPE_THICK = 1.3f;
     /** Hinge: just outside the jacket layer (it reaches z = -2.5), so the cape never sinks into the body */
     private static final float HINGE_Y = 24f, HINGE_Z = -2.62f;
-    private static final float REST_FIRST = 0.10f, REST_OTHER = 0.012f, MIN_ANGLE = 0.03f;
-    private static final float K_PITCH = 140f, C_PITCH = 7f, GRAVITY = 45f, K_TWIST = 90f, C_TWIST = 5f;
+    private static final float REST_SWING = 0.10f, MIN_SWING = 0.03f;
+    private static final float K_SWING = 60f, C_SWING = 5.5f, K_TWIST = 50f, C_TWIST = 5f, K_SWAY = 45f, C_SWAY = 4.5f;
 
     // Shared by all views: they are only ever drawn one after the other on the main thread
     private static int[] sColor = new int[0];
@@ -54,8 +54,8 @@ public class SkinPreviewView extends View {
     private boolean mSlim;
     private List<Face> mFaces = new ArrayList<>();
     private final List<Face> mCapeFaces = new ArrayList<>();
-    private final float[] mCapePitch = new float[CAPE_SEGS], mCapePitchV = new float[CAPE_SEGS];
-    private final float[] mCapeTwist = new float[CAPE_SEGS], mCapeTwistV = new float[CAPE_SEGS];
+    /** The whole cape is described by three springs: swing out (backward), twist, and sway sideways */
+    private float mSwing = REST_SWING, mSwingV, mTwist, mTwistV, mSway, mSwayV;
     private final float[] mRot = new float[9];
     private float mPrevYaw, mClock;
     private boolean mStill, mCapeMoving;
@@ -340,12 +340,8 @@ public class SkinPreviewView extends View {
     }
 
     private void resetCape() {
-        for(int i = 0; i < CAPE_SEGS; i++) {
-            mCapePitch[i] = i == 0 ? REST_FIRST : REST_OTHER;
-            mCapePitchV[i] = 0;
-            mCapeTwist[i] = 0;
-            mCapeTwistV[i] = 0;
-        }
+        mSwing = REST_SWING;
+        mSwingV = mTwist = mTwistV = mSway = mSwayV = 0;
     }
 
     /** The faces of the cape: for every link an inner, outer and two edge faces, plus the top and the bottom */
@@ -373,48 +369,40 @@ public class SkinPreviewView extends View {
     }
 
     /**
-     * Moves the cape links one frame forward. Every link is a damped spring that swings out when the model turns
-     * (the cape trails behind), is pulled down by gravity, twists a little the other way, and may not go into the body.
-     * While the model turns on its own a light breeze keeps the cape alive.
+     * Moves the cape one frame forward. Three damped springs chase a target: the swing flies out while the model turns
+     * (the cape trails behind) and falls back by gravity, the twist and the sideways sway lag behind the turn the other
+     * way. While the model turns on its own a light breeze keeps the cape alive. The links follow one smooth curve,
+     * so the cloth bends evenly instead of folding up. The cape never leans in toward the body.
      */
     private void stepCape(float dt, float yawVel, boolean breeze) {
-        final float h = 1f / 120f;
-        int steps = Math.max(1, Math.min(6, (int) Math.ceil(dt / h)));
-        float hh = dt / steps;
         yawVel = Math.max(-6f, Math.min(6f, yawVel));
         float speed = Math.abs(yawVel);
-        float energy = 0;
-        for(int s = 0; s < steps; s++) {
-            mClock += hh;
-            float prev = 0;
-            for(int i = 0; i < CAPE_SEGS; i++) {
-                float w = (i + 1f) / CAPE_SEGS;
-                float rest = i == 0 ? REST_FIRST : REST_OTHER;
-                float abs = prev + mCapePitch[i];
-                float acc = -K_PITCH * (mCapePitch[i] - rest) - C_PITCH * mCapePitchV[i] - GRAVITY * (float) Math.sin(abs - 0.03f);
-                acc += 10f * speed * w;
-                float tacc = -K_TWIST * mCapeTwist[i] - C_TWIST * mCapeTwistV[i] - 14f * yawVel * w;
-                if(breeze) {
-                    acc += 9f * w * (float) Math.sin(mClock * 2.3f + i * 0.6f);
-                    tacc += 7f * w * (float) Math.sin(mClock * 1.7f + i * 0.9f + 1.3f);
-                }
-                mCapePitchV[i] += acc * hh;
-                mCapePitch[i] += mCapePitchV[i] * hh;
-                mCapeTwistV[i] += tacc * hh;
-                mCapeTwist[i] += mCapeTwistV[i] * hh;
-                if(mCapePitch[i] > 0.7f) { mCapePitch[i] = 0.7f; mCapePitchV[i] = 0; }
-                if(mCapeTwist[i] > 0.4f) { mCapeTwist[i] = 0.4f; mCapeTwistV[i] = 0; }
-                if(mCapeTwist[i] < -0.4f) { mCapeTwist[i] = -0.4f; mCapeTwistV[i] = 0; }
-                // the body is in the way: the cape never leans in toward it
-                if(prev + mCapePitch[i] < MIN_ANGLE) {
-                    mCapePitch[i] = MIN_ANGLE - prev;
-                    if(mCapePitchV[i] < 0) mCapePitchV[i] = 0;
-                }
-                prev += mCapePitch[i];
-                energy += Math.abs(mCapePitchV[i]) + Math.abs(mCapeTwistV[i]);
+        int steps = Math.max(1, Math.min(6, (int) Math.ceil(dt * 120f)));
+        float h = dt / steps;
+        for(int i = 0; i < steps; i++) {
+            mClock += h;
+            float swingT = REST_SWING + Math.min(0.5f, 0.07f * speed);
+            float twistT = -0.05f * yawVel;
+            float swayT = -0.03f * yawVel;
+            if(breeze) {
+                swingT += 0.05f * (float) Math.sin(mClock * 1.3f);
+                twistT += 0.05f * (float) Math.sin(mClock * 1.1f + 1f);
+                swayT += 0.04f * (float) Math.sin(mClock * 0.9f + 2f);
             }
+            mSwingV += (K_SWING * (swingT - mSwing) - C_SWING * mSwingV) * h;
+            mSwing += mSwingV * h;
+            mTwistV += (K_TWIST * (twistT - mTwist) - C_TWIST * mTwistV) * h;
+            mTwist += mTwistV * h;
+            mSwayV += (K_SWAY * (swayT - mSway) - C_SWAY * mSwayV) * h;
+            mSway += mSwayV * h;
+            if(mSwing < MIN_SWING) { mSwing = MIN_SWING; if(mSwingV < 0) mSwingV = 0; }
+            if(mSwing > 0.8f) { mSwing = 0.8f; if(mSwingV > 0) mSwingV = 0; }
+            mTwist = Math.max(-0.45f, Math.min(0.45f, mTwist));
+            mSway = Math.max(-0.35f, Math.min(0.35f, mSway));
         }
-        mCapeMoving = breeze || energy / (steps * CAPE_SEGS) > 0.02f;
+        float energy = Math.abs(mSwingV) + Math.abs(mTwistV) + Math.abs(mSwayV)
+                + Math.abs(mSwing - REST_SWING) + Math.abs(mTwist) + Math.abs(mSway);
+        mCapeMoving = breeze || energy > 0.01f;
     }
 
     private void rotX(float a) {
@@ -432,6 +420,15 @@ public class SkinPreviewView extends View {
             float c0 = mRot[r * 3], c2 = mRot[r * 3 + 2];
             mRot[r * 3] = c0 * c - c2 * s;
             mRot[r * 3 + 2] = c0 * s + c2 * c;
+        }
+    }
+
+    private void rotZ(float a) {
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        for(int r = 0; r < 3; r++) {
+            float c0 = mRot[r * 3], c1 = mRot[r * 3 + 1];
+            mRot[r * 3] = c0 * c + c1 * s;
+            mRot[r * 3 + 1] = -c0 * s + c1 * c;
         }
     }
 
@@ -461,9 +458,15 @@ public class SkinPreviewView extends View {
         mRot[0] = mRot[4] = mRot[8] = 1;
         float hx = 0, hy = HINGE_Y, hz = HINGE_Z;
         final float L = CAPE_LINK + 0.05f, T = CAPE_THICK, W = 5f;
+        float prevSwing = 0, prevTwist = 0, prevSway = 0;
         for(int i = 0; i < CAPE_SEGS; i++) {
-            rotX(mCapePitch[i]);
-            rotY(mCapeTwist[i]);
+            // angle of the bottom of this link along the curve: it grows toward the tip
+            float t = (i + 1f) / CAPE_SEGS;
+            float swing = mSwing * (float) Math.pow(t, 1.4), twist = mTwist * (float) Math.pow(t, 1.2), sway = mSway * (float) Math.pow(t, 1.5);
+            rotX(swing - prevSwing);
+            rotY(twist - prevTwist);
+            rotZ(sway - prevSway);
+            prevSwing = swing; prevTwist = twist; prevSway = sway;
             int k = i * 4;
             // inside (faces the body, normal +z): u grows toward +x
             place(mCapeFaces.get(k), hx, hy, hz, -W, 0, 0, 2 * W, 0, 0, 0, -L, 0, 0, 0, 1);
@@ -683,7 +686,8 @@ public class SkinPreviewView extends View {
             for(int x = minX; x <= maxX; x++, idx++, u += dudx, v += dvdx) {
                 if(u < -EDGE || v < -EDGE || u >= 1f + EDGE || v >= 1f + EDGE) continue;
                 float z = f.az + u * dzu + v * dzv;
-                if(z <= depth[idx]) continue;
+                // a small bias: faces that touch (arm next to body) never flicker against each other
+                if(z <= depth[idx] + 0.002f) continue;
                 int tx = (int) (u * sw), ty = (int) (v * sh);
                 if(tx < 0) tx = 0; else if(tx >= sw) tx = sw - 1;
                 if(ty < 0) ty = 0; else if(ty >= sh) ty = sh - 1;
