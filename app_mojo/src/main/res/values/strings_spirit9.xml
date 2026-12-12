@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="spirit_wardrobe_title">Wardrobe</string>
     <string name="spirit_wardrobe_skin_library">Skin library</string>
     <string name="spirit_wardrobe_cape_library">Capes</string>
     <string name="spirit_wardrobe_loading">Loading…</string>
