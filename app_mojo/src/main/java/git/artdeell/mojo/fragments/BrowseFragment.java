@@ -803,6 +803,10 @@ public class BrowseFragment extends Fragment {
             if(sb.length() > 0) sb.append("\n\n");
             sb.append(c.getString(R.string.spirit_browse_already, TextUtils.join(", ", r.alreadyThere)));
         }
+        if(!r.replaced.isEmpty()) {
+            if(sb.length() > 0) sb.append("\n\n");
+            sb.append(c.getString(R.string.spirit_browse_replaced, TextUtils.join(", ", r.replaced)));
+        }
         if(!r.skippedDependencies.isEmpty()) {
             if(sb.length() > 0) sb.append("\n\n");
             sb.append(c.getString(R.string.spirit_browse_skipped_deps, TextUtils.join(", ", r.skippedDependencies)));

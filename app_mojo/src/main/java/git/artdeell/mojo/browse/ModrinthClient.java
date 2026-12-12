@@ -156,6 +156,29 @@ public final class ModrinthClient {
         return parseVersion(new JsonParser().parse(raw).getAsJsonObject());
     }
 
+    /**
+     * Which Modrinth project each of these files belongs to (one request for all of them).
+     * @param sha1s file hashes; the result maps hash -> project id for the files Modrinth knows
+     */
+    public static java.util.Map<String, String> projectsForHashes(List<String> sha1s) throws IOException {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        if(sha1s.isEmpty()) return out;
+        JsonObject body = new JsonObject();
+        JsonArray hashes = new JsonArray();
+        for(String h : sha1s) hashes.add(h);
+        body.add("hashes", hashes);
+        body.addProperty("algorithm", "sha1");
+        String raw = post(BASE + "/version_files", body.toString());
+        if(raw == null) return out;
+        JsonObject all = new JsonParser().parse(raw).getAsJsonObject();
+        for(java.util.Map.Entry<String, JsonElement> e : all.entrySet()) {
+            if(!e.getValue().isJsonObject()) continue;
+            String project = str(e.getValue().getAsJsonObject(), "project_id");
+            if(project != null) out.put(e.getKey().toLowerCase(java.util.Locale.ROOT), project);
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- parsing
 
     private static List<Version> parseVersions(JsonArray array) {

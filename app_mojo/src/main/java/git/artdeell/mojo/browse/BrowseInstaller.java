@@ -16,7 +16,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -34,6 +36,22 @@ public final class BrowseInstaller {
         public final List<String> added = new ArrayList<>();
         public final List<String> alreadyThere = new ArrayList<>();
         public final List<String> skippedDependencies = new ArrayList<>();
+        /** Older / other versions of the installed mod that were moved to the backup folder */
+        public final List<String> replaced = new ArrayList<>();
+    }
+
+    private static String displayName(File f) {
+        String n = f.getName();
+        return n.endsWith(DISABLED_SUFFIX) ? n.substring(0, n.length() - DISABLED_SUFFIX.length()) : n;
+    }
+
+    private static void moveToBackup(BrowseTarget target, File old) throws IOException {
+        File backupDir = new File(target.gameDir, BACKUP_DIR + "/" + BrowseKind.MODS.folder);
+        FileUtils.ensureDirectory(backupDir);
+        File backup = new File(backupDir, old.getName());
+        if(backup.exists()) //noinspection ResultOfMethodCallIgnored
+            backup.delete();
+        if(!old.renameTo(backup)) throw new IOException("Could not move " + old.getName() + " to the backup folder");
     }
 
     public static File folderFor(BrowseTarget target, BrowseKind kind) {
@@ -48,25 +66,64 @@ public final class BrowseInstaller {
         Set<String> seenProjects = new HashSet<>();
         if(version.projectId != null) seenProjects.add(version.projectId);
         try {
-            installOne(target, kind, version, result, seenProjects, 0);
+            // What is installed already, by project: a dependency that is there (even in another version) is not
+            // downloaded again, and a second version of the mod being installed would make the game refuse to start
+            Map<String, File> installed = kind == BrowseKind.MODS ? installedProjects(target) : new HashMap<>();
+            installOne(target, kind, version, result, seenProjects, 0, installed);
         } finally {
             ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
         }
         return result;
     }
 
+    /** Project id -> the jar that provides it, for every mod in the instance (enabled or switched off). */
+    private static Map<String, File> installedProjects(BrowseTarget target) {
+        Map<String, File> out = new HashMap<>();
+        File dir = folderFor(target, BrowseKind.MODS);
+        File[] files = dir.listFiles((d, n) -> {
+            String l = n.toLowerCase(Locale.ROOT);
+            return l.endsWith(".jar") || l.endsWith(".jar" + DISABLED_SUFFIX);
+        });
+        if(files == null || files.length == 0) return out;
+        Map<String, File> byHash = new HashMap<>();
+        for(File f : files) {
+            try { byHash.put(sha1(f), f); } catch (IOException ignored) { /* unreadable file: treated as unknown */ }
+        }
+        try {
+            Map<String, String> projects = ModrinthClient.projectsForHashes(new ArrayList<>(byHash.keySet()));
+            for(Map.Entry<String, String> e : projects.entrySet()) {
+                File f = byHash.get(e.getKey());
+                if(f != null) out.put(e.getValue(), f);
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Offline lookup failed: fall back to comparing file names only
+        }
+        return out;
+    }
+
     private static void installOne(BrowseTarget target, BrowseKind kind, ModrinthClient.Version version,
-                                   Result result, Set<String> seenProjects, int depth) throws IOException {
+                                   Result result, Set<String> seenProjects, int depth,
+                                   Map<String, File> installed) throws IOException {
         ModrinthClient.FileInfo file = version.primaryFile();
         if(file == null) throw new IOException("This version has no downloadable file");
         File destination = new File(folderFor(target, kind), safeName(file.name));
         File disabled = new File(destination.getParentFile(), destination.getName() + DISABLED_SUFFIX);
 
+        File sameProject = version.projectId != null ? installed.get(version.projectId) : null;
         if(destination.exists() || disabled.exists()) {
             result.alreadyThere.add(file.name);
+        } else if(sameProject != null && depth > 0) {
+            // A dependency that is there already (maybe another version of it): leave it alone
+            result.alreadyThere.add(displayName(sameProject));
         } else {
             download(file, destination);
             result.added.add(file.name);
+            if(sameProject != null && sameProject.isFile()) {
+                // The mod the player asked for is installed in an older or newer version: two versions of one mod
+                // stop the game, so the old file goes to the backup folder (it can be put back from there)
+                moveToBackup(target, sameProject);
+                result.replaced.add(displayName(sameProject));
+            }
         }
 
         if(depth >= MAX_DEPENDENCY_DEPTH) return;
@@ -76,6 +133,11 @@ public final class BrowseInstaller {
             if(dep.projectId != null && !seenProjects.add(dep.projectId)) continue;
             try {
                 ModrinthClient.Version depVersion = null;
+                if(dep.projectId != null && installed.containsKey(dep.projectId)) {
+                    // Already installed (any version): nothing to download
+                    result.alreadyThere.add(displayName(installed.get(dep.projectId)));
+                    continue;
+                }
                 if(dep.versionId != null) {
                     depVersion = ModrinthClient.version(dep.versionId);
                 } else {
@@ -87,7 +149,7 @@ public final class BrowseInstaller {
                     result.skippedDependencies.add(dep.projectId != null ? dep.projectId : dep.versionId);
                     continue;
                 }
-                installOne(target, kind, depVersion, result, seenProjects, depth + 1);
+                installOne(target, kind, depVersion, result, seenProjects, depth + 1, installed);
             } catch (IOException e) {
                 // One missing dependency must not undo the main install, the user is told instead
                 result.skippedDependencies.add(dep.projectId != null ? dep.projectId : dep.versionId);

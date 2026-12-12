@@ -15,4 +15,5 @@
     <string name="spirit_cape_editor_saved">"%1$s" saved in your cape library.</string>
     <string name="spirit_skin_manager_title">Skin manager</string>
     <string name="spirit_skin_manager_sub">Library and favourites</string>
+    <string name="spirit_browse_replaced">Older version moved to the backup folder (.spirit_backup/mods): %s</string>
 </resources>
