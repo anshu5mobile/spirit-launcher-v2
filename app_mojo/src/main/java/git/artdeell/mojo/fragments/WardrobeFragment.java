@@ -100,6 +100,41 @@ public class WardrobeFragment extends Fragment {
                 });
             });
 
+    /** The library cape being edited, or null when the editor makes a new one */
+    @Nullable private SkinStore.Entry mCapeEditEntry;
+
+    private final ActivityResultLauncher<android.content.Intent> mCapeEditorLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if(result.getResultCode() != android.app.Activity.RESULT_OK || !isAdded()) return;
+                final Account account = mAccount;
+                final SkinStore.Entry editing = mCapeEditEntry;
+                final File out = new File(Tools.DIR_CACHE, "spirit_cape_out.png");
+                MojoApplication.sExecutorService.execute(() -> {
+                    try {
+                        byte[] data = java.nio.file.Files.readAllBytes(out.toPath());
+                        SkinStore.Entry entry;
+                        if(editing != null) {
+                            try(FileOutputStream o = new FileOutputStream(SkinStore.entryFile(editing))) { o.write(data); }
+                            entry = editing;
+                        } else {
+                            entry = SkinStore.addCapeBytes(data);
+                        }
+                        boolean local = account != null && account.authType != git.artdeell.mojo.authenticator.AuthType.MICROSOFT;
+                        if(local) {
+                            // A cape that is being edited and is worn right now stays worn; a new one is put on
+                            if(editing == null || entry.id.equals(SkinStore.wornCapeId(account))) SkinStore.wearCape(account, entry);
+                            final Bitmap worn = localCape();
+                            ui(() -> { if(mPreview != null) mPreview.setCape(worn); });
+                            toast(getString(R.string.spirit_cape_editor_saved_worn, entry.name));
+                        } else {
+                            toast(getString(R.string.spirit_cape_editor_saved, entry.name));
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        toast(getString(R.string.spirit_cape_failed, messageOf(e)));
+                    }
+                });
+            });
+
     public WardrobeFragment() {
         super(R.layout.fragment_spirit_wardrobe);
     }
@@ -127,6 +162,7 @@ public class WardrobeFragment extends Fragment {
         view.findViewById(R.id.spirit_skin_apply).setOnClickListener(v -> applySkin());
         view.findViewById(R.id.spirit_editor_card).setOnClickListener(v -> openEditor());
         view.findViewById(R.id.spirit_cape_card).setOnClickListener(v -> openCapes());
+        view.findViewById(R.id.spirit_cape_editor_card).setOnClickListener(v -> startCapeEditor(null));
         view.findViewById(R.id.spirit_skin_save).setOnClickListener(v -> saveToLibrary());
         mModel.setOnClickListener(v -> toggleModel());
         mOfflineInstall.setOnClickListener(v -> installSkinSupport());
@@ -651,10 +687,32 @@ public class WardrobeFragment extends Fragment {
                 .show();
     }
 
-    /** Opens the cape editor on a saved cape, or on an empty one */
-    private void startCapeEditor(@Nullable SkinStore.Entry entry) {
-        // Filled in together with the cape editor
-        git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_cape_edit, Toast.LENGTH_SHORT).show();
+    /** Opens the cape editor on a saved cape; with null it starts from the cape worn now, or an empty one */
+    private void startCapeEditor(@Nullable final SkinStore.Entry entry) {
+        final Account account = mAccount;
+        final Bitmap skin = mBitmap;
+        final boolean slim = mSlim;
+        mCapeEditEntry = entry;
+        MojoApplication.sExecutorService.execute(() -> {
+            try {
+                android.content.Intent intent = new android.content.Intent(requireContext(), git.artdeell.mojo.wardrobe.CapeEditorActivity.class);
+                File from = null;
+                if(entry != null) from = SkinStore.entryFile(entry);
+                else if(account != null && account.authType != git.artdeell.mojo.authenticator.AuthType.MICROSOFT
+                        && SkinStore.capeFile(account).isFile()) from = SkinStore.capeFile(account);
+                if(from != null) intent.putExtra(git.artdeell.mojo.wardrobe.CapeEditorActivity.EXTRA_IN, from.getAbsolutePath());
+                if(skin != null) {
+                    File skinFile = new File(Tools.DIR_CACHE, "spirit_cape_editor_skin.png");
+                    try(FileOutputStream o = new FileOutputStream(skinFile)) { o.write(SkinStore.encodePng(skin)); }
+                    intent.putExtra(git.artdeell.mojo.wardrobe.CapeEditorActivity.EXTRA_SKIN, skinFile.getAbsolutePath());
+                }
+                intent.putExtra(git.artdeell.mojo.wardrobe.CapeEditorActivity.EXTRA_SLIM, slim);
+                intent.putExtra(git.artdeell.mojo.wardrobe.CapeEditorActivity.EXTRA_OUT, new File(Tools.DIR_CACHE, "spirit_cape_out.png").getAbsolutePath());
+                ui(() -> mCapeEditorLauncher.launch(intent));
+            } catch (IOException | RuntimeException e) {
+                toast(messageOf(e));
+            }
+        });
     }
 
     private void entryMenu(SkinStore.Entry entry, AlertDialog libraryDialog) {

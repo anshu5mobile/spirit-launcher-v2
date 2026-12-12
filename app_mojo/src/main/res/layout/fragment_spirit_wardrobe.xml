@@ -207,7 +207,7 @@
         android:orientation="horizontal">
 
         <LinearLayout
-            android:id="@+id/spirit_editor_card"
+            android:id="@+id/spirit_skin_library_card"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -221,7 +221,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/spirit_editor_card_title"
+                android:text="@string/spirit_skin_manager_title"
                 android:textColor="@color/spirit_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -229,7 +229,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/spirit_editor_card_sub"
+                android:text="@string/spirit_skin_manager_sub"
                 android:textColor="@color/spirit_text_dim"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -263,30 +263,65 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/spirit_skin_library_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        android:background="@drawable/spirit_card_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_marginBottom="5dp"
+        android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/spirit_editor_card"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/spirit_skin_library"
-            android:textColor="@color/spirit_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/spirit_card_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:padding="14dp">
 
-        <TextView
-            android:layout_width="wrap_content"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/spirit_editor_card_title"
+                android:textColor="@color/spirit_text"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/spirit_editor_card_sub"
+                android:textColor="@color/spirit_text_dim"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/spirit_cape_editor_card"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/spirit_skin_library_sub"
-            android:textColor="@color/spirit_text_dim"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/spirit_card_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/spirit_cape_editor_title"
+                android:textColor="@color/spirit_text"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/spirit_cape_editor_card_sub"
+                android:textColor="@color/spirit_text_dim"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout

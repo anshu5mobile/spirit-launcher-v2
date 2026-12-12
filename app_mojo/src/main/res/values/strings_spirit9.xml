@@ -8,4 +8,11 @@
     <string name="spirit_wardrobe_slim_note">If the arms look wrong, join the world again (slim and wide models change on join).</string>
     <string name="spirit_wardrobe_cape_rejoin">There was no cape slot yet: join the world again to see the cape.</string>
     <string name="spirit_wardrobe_saved_rejoin">"%1$s" saved. Join the world again to see it (instant change works on Fabric instances).</string>
+    <string name="spirit_cape_editor_title">Cape editor</string>
+    <string name="spirit_cape_editor_card_sub">Paint your own cape</string>
+    <string name="spirit_cape_editor_guide">Guide</string>
+    <string name="spirit_cape_editor_saved_worn">"%1$s" saved and worn. Join the world again to see it in game.</string>
+    <string name="spirit_cape_editor_saved">"%1$s" saved in your cape library.</string>
+    <string name="spirit_skin_manager_title">Skin manager</string>
+    <string name="spirit_skin_manager_sub">Library and favourites</string>
 </resources>

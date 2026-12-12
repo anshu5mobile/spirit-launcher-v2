@@ -35,6 +35,7 @@ public class SkinEditorView extends View {
     private final Paint mBitmapPaint = new Paint();
     private final Paint mFill = new Paint();
     private final Paint mLine = new Paint();
+    private final Paint mGuide = new Paint();
     private final RectF mRect = new RectF();
     private final Deque<int[]> mUndo = new ArrayDeque<>();
     private final Deque<int[]> mRedo = new ArrayDeque<>();
@@ -44,6 +45,9 @@ public class SkinEditorView extends View {
     @Nullable private Runnable mOnChange;
     private int mTool = PEN;
     private int mColor = Color.parseColor("#A6F03A");
+    /** The part of the 64x64 picture that can be edited: all of it for a skin, the top 64x32 for a cape */
+    private int mW = SIZE, mH = SIZE;
+    private boolean mCapeGuide;
     private boolean mShowGrid = true;
     private boolean mLaidOut;
     private boolean mStroke;
@@ -81,9 +85,20 @@ public class SkinEditorView extends View {
     public void endStroke() { if(mListener != null) mListener.onHistoryChanged(); }
     /** Applies the current tool on one skin pixel. */
     public void paintTexel(int x, int y) {
-        if(x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
+        if(x < 0 || y < 0 || x >= mW || y >= mH) return;
         applyPixel(x, y);
     }
+    /** Limits the editor to the top-left w x h pixels (a cape is 64x32) and fits the view to that area */
+    public void setRegion(int w, int h) {
+        mW = Math.max(1, Math.min(SIZE, w));
+        mH = Math.max(1, Math.min(SIZE, h));
+        if(getWidth() > 0) fitToView(getWidth(), getHeight());
+        invalidate();
+    }
+
+    /** Draws the outline of the cape parts: the side seen from behind (bright) and the inner side (dim) */
+    public void setCapeGuide(boolean on) { mCapeGuide = on; invalidate(); }
+
     public void setListener(@Nullable Listener l) { mListener = l; }
     public void setTool(int tool) { mTool = tool; }
     public void setColor(int color) { mColor = color | 0xFF000000; }
@@ -146,10 +161,14 @@ public class SkinEditorView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        float s = Math.min(w, h) / (float) SIZE;
+        fitToView(w, h);
+    }
+
+    private void fitToView(int w, int h) {
+        float s = Math.min(w / (float) mW, h / (float) mH);
         mMatrix.reset();
         mMatrix.postScale(s, s);
-        mMatrix.postTranslate((w - s * SIZE) / 2f, (h - s * SIZE) / 2f);
+        mMatrix.postTranslate((w - s * mW) / 2f, (h - s * mH) / 2f);
         mLaidOut = true;
     }
 
@@ -161,7 +180,7 @@ public class SkinEditorView extends View {
 
     private void clampScale() {
         float s = currentScale();
-        float min = Math.min(getWidth(), getHeight()) / (float) SIZE * 0.8f;
+        float min = Math.min(getWidth() / (float) mW, getHeight() / (float) mH) * 0.8f;
         float max = 60f;
         float target = Math.max(min, Math.min(max, s));
         if(target != s) mMatrix.postScale(target / s, target / s, getWidth() / 2f, getHeight() / 2f);
@@ -173,8 +192,8 @@ public class SkinEditorView extends View {
         canvas.save();
         canvas.concat(mMatrix);
         // checkerboard so transparent pixels are visible
-        for(int y = 0; y < SIZE; y += 2) {
-            for(int x = 0; x < SIZE; x += 2) {
+        for(int y = 0; y < mH; y += 2) {
+            for(int x = 0; x < mW; x += 2) {
                 mFill.setColor(((x + y) / 2 % 2 == 0) ? 0xFF2A2F28 : 0xFF343A31);
                 mRect.set(x, y, x + 2, y + 2);
                 canvas.drawRect(mRect, mFill);
@@ -182,10 +201,16 @@ public class SkinEditorView extends View {
         }
         canvas.drawBitmap(mBitmap, 0, 0, mBitmapPaint);
         if(mShowGrid && currentScale() >= 7f) {
-            for(int i = 0; i <= SIZE; i++) {
-                canvas.drawLine(i, 0, i, SIZE, mLine);
-                canvas.drawLine(0, i, SIZE, i, mLine);
-            }
+            for(int i = 0; i <= mW; i++) canvas.drawLine(i, 0, i, mH, mLine);
+            for(int i = 0; i <= mH; i++) canvas.drawLine(0, i, mW, i, mLine);
+        }
+        if(mCapeGuide) {
+            mGuide.setStyle(Paint.Style.STROKE);
+            mGuide.setStrokeWidth(0f);
+            mGuide.setColor(0xCCA6F03A);
+            canvas.drawRect(12, 1, 22, 17, mGuide); // the side people see from behind
+            mGuide.setColor(0x66FFFFFF);
+            canvas.drawRect(1, 1, 11, 17, mGuide);  // the side against the back
         }
         canvas.restore();
     }
@@ -197,7 +222,7 @@ public class SkinEditorView extends View {
         mPt[0] = sx; mPt[1] = sy;
         mInverse.mapPoints(mPt);
         int x = (int) Math.floor(mPt[0]), y = (int) Math.floor(mPt[1]);
-        if(x < 0 || y < 0 || x >= SIZE || y >= SIZE) return false;
+        if(x < 0 || y < 0 || x >= mW || y >= mH) return false;
         out[0] = x; out[1] = y;
         return true;
     }
@@ -239,9 +264,9 @@ public class SkinEditorView extends View {
             px[i] = mColor;
             int x = i % SIZE, y = i / SIZE;
             if(x > 0) stack.push(i - 1);
-            if(x < SIZE - 1) stack.push(i + 1);
+            if(x < mW - 1) stack.push(i + 1);
             if(y > 0) stack.push(i - SIZE);
-            if(y < SIZE - 1) stack.push(i + SIZE);
+            if(y < mH - 1) stack.push(i + SIZE);
         }
         mBitmap.setPixels(px, 0, SIZE, 0, 0, SIZE, SIZE);
     }
