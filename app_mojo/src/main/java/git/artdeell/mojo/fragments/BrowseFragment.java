@@ -104,6 +104,25 @@ public class BrowseFragment extends Fragment {
             {"Russia", "russia"}, {"South America", "south_america"}, {"US East", "us_east"}, {"US West", "us_west"}
     };
 
+    /**
+     * What the list looked like when the screen was left or rebuilt (the launcher activity is recreated for some system
+     * changes, and a rebuilt screen used to start over at the top). Kept in memory for a few minutes.
+     */
+    private static final class Saved {
+        BrowseKind kind;
+        int sortIndex, offset, scrollY;
+        String query;
+        boolean more;
+        String loader, version, category;
+        List<ModrinthClient.Project> shown;
+        long time;
+    }
+    private static Saved sSaved;
+    private static final long SAVED_MAX_AGE_MS = 10 * 60 * 1000L;
+    @Nullable private Saved mRestore;
+    /** Projects currently on screen (browse mode only), so they can be put back */
+    private final List<ModrinthClient.Project> mShown = new ArrayList<>();
+
     private BrowseKind mKind = BrowseKind.MODS;
     private int mSortIndex = 0;
     private boolean mInstalledMode = false;
@@ -178,18 +197,62 @@ public class BrowseFragment extends Fragment {
         mUpdateAll.setOnClickListener(v -> updateAllMods());
         mEmpty.setOnClickListener(v -> reload()); // tap to retry after an error
 
+        Saved saved = sSaved;
+        if(saved != null && System.currentTimeMillis() - saved.time < SAVED_MAX_AGE_MS && saved.shown != null && !saved.shown.isEmpty()) {
+            mRestore = saved;
+            mKind = saved.kind;
+            mSortIndex = saved.sortIndex;
+            mLoaderOverride = saved.loader;
+            mVersionOverride = saved.version;
+            mCategory = saved.category;
+            mInput.setText(saved.query);
+        }
         styleTabs();
         loadTargetThenReload();
     }
 
     @Override
     public void onDestroyView() {
+        saveState();
         super.onDestroyView();
         mGeneration++; // late answers are dropped
         mRoot = null;
     }
 
     // ---------------------------------------------------------------- state
+
+    private void saveState() {
+        if(mRoot == null || mInstalledMode || mKind == BrowseKind.SERVERS || mShown.isEmpty()) { sSaved = null; return; }
+        Saved s = new Saved();
+        s.kind = mKind;
+        s.sortIndex = mSortIndex;
+        s.offset = mOffset;
+        s.query = mInput != null ? mInput.getText().toString() : "";
+        s.more = mMore != null && mMore.getVisibility() == View.VISIBLE;
+        s.loader = mLoaderOverride;
+        s.version = mVersionOverride;
+        s.category = mCategory;
+        s.shown = new ArrayList<>(mShown);
+        s.scrollY = mRoot.getScrollY();
+        s.time = System.currentTimeMillis();
+        sSaved = s;
+    }
+
+    /** Puts the saved list back exactly as it was, including how far it was scrolled */
+    private void restoreList(Saved saved) {
+        mGeneration++;
+        mInstalledMode = false;
+        mOffset = saved.offset;
+        mList.removeAllViews();
+        mShown.clear();
+        mEmpty.setVisibility(View.GONE);
+        mProgress.setVisibility(View.GONE);
+        refreshHeader();
+        for(ModrinthClient.Project p : saved.shown) { mShown.add(p); addProjectEntry(p, saved.kind); }
+        mMore.setVisibility(saved.more ? View.VISIBLE : View.GONE);
+        final int y = saved.scrollY;
+        mRoot.post(() -> { if(mRoot != null) mRoot.scrollTo(0, y); });
+    }
 
     private void loadTargetThenReload() {
         mProgress.setVisibility(View.VISIBLE);
@@ -206,7 +269,10 @@ public class BrowseFragment extends Fragment {
                 if(!isAlive() || gen != mGeneration) return;
                 mTarget = loaded;
                 mTargetLoaded = true;
-                reload();
+                Saved restore = mRestore;
+                mRestore = null;
+                if(restore != null) restoreList(restore);
+                else reload();
             });
         });
     }
@@ -242,19 +308,13 @@ public class BrowseFragment extends Fragment {
         mGeneration++;
         mOffset = 0;
         mList.removeAllViews();
+        mShown.clear();
+        // A new list starts at the top: staying scrolled down used to leave the new results out of sight
+        mRoot.scrollTo(0, 0);
         mMore.setVisibility(View.GONE);
         mEmpty.setVisibility(View.GONE);
         mProgress.setVisibility(View.GONE);
-
-        boolean servers = mKind == BrowseKind.SERVERS;
-        mSortView.setText(servers ? SERVER_SORT_LABELS[mSortIndex % SERVER_SORTS.length] : SORT_LABELS[mSortIndex]);
-        mSortView.setVisibility(mInstalledMode ? View.GONE : View.VISIBLE);
-        mInput.setEnabled(!mInstalledMode);
-        mInstalledToggle.setText(mInstalledMode ? R.string.spirit_browse_back_to_browse
-                : servers ? R.string.spirit_server_mine : R.string.spirit_browse_installed);
-        mUpdateAll.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
-        mBulkRow.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
-        updateTargetText();
+        refreshHeader();
         if(!mTargetLoaded) {
             mProgress.setVisibility(View.VISIBLE);
             return;
@@ -266,6 +326,18 @@ public class BrowseFragment extends Fragment {
         }
         else if(mInstalledMode) showInstalled();
         else searchPage();
+    }
+
+    private void refreshHeader() {
+        boolean servers = mKind == BrowseKind.SERVERS;
+        mSortView.setText(servers ? SERVER_SORT_LABELS[mSortIndex % SERVER_SORTS.length] : SORT_LABELS[mSortIndex]);
+        mSortView.setVisibility(mInstalledMode ? View.GONE : View.VISIBLE);
+        mInput.setEnabled(!mInstalledMode);
+        mInstalledToggle.setText(mInstalledMode ? R.string.spirit_browse_back_to_browse
+                : servers ? R.string.spirit_server_mine : R.string.spirit_browse_installed);
+        mUpdateAll.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
+        mBulkRow.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
+        updateTargetText();
     }
 
     private void updateTargetText() {
@@ -332,7 +404,7 @@ public class BrowseFragment extends Fragment {
                     else git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_browse_error, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                for(ModrinthClient.Project p : result) addProjectEntry(p, kind);
+                for(ModrinthClient.Project p : result) { mShown.add(p); addProjectEntry(p, kind); }
                 mOffset += result.size();
                 if(mList.getChildCount() == 0) showEmpty(getString(R.string.spirit_browse_no_results));
                 mMore.setVisibility(result.size() >= ModrinthClient.PAGE_SIZE ? View.VISIBLE : View.GONE);
