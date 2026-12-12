@@ -13,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class OwnNameBaseMixin {
     @Inject(method = "method_3921(Lnet/minecraft/class_1297;D)Z", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void spirit$ownNameBaseNew(class_1297 entity, double distance, CallbackInfoReturnable<Boolean> cir) {
-        if(entity == class_310.method_1551().method_1560()) { SpiritNametag.firstHit("EntityRenderer"); cir.setReturnValue(class_310.method_1498()); }
+        if(SpiritNametag.nametagOn() && entity == class_310.method_1551().method_1560()) { SpiritNametag.firstHit("EntityRenderer"); cir.setReturnValue(class_310.method_1498()); }
     }
 
     @Inject(method = "method_3921(Lnet/minecraft/class_1297;)Z", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void spirit$ownNameBaseOld(class_1297 entity, CallbackInfoReturnable<Boolean> cir) {
-        if(entity == class_310.method_1551().method_1560()) { SpiritNametag.firstHit("EntityRenderer"); cir.setReturnValue(class_310.method_1498()); }
+        if(SpiritNametag.nametagOn() && entity == class_310.method_1551().method_1560()) { SpiritNametag.firstHit("EntityRenderer"); cir.setReturnValue(class_310.method_1498()); }
     }
 }

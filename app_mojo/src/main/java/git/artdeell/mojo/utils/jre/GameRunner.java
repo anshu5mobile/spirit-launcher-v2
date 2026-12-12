@@ -430,12 +430,14 @@ public class GameRunner {
      * Only for Fabric instances; the mod's mixins are optional, so an unknown Minecraft version just gets no name tag.
      */
     private static void addSpiritNametagArgs(List<String> javaArgList, Instance instance) {
-        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritOwnNametag", true)) return;
         String id = instance.versionId;
         if(id == null || !id.toLowerCase(java.util.Locale.ROOT).contains("fabric")) return;
         java.io.File jar = new java.io.File(Tools.DIR_DATA, "spirit-nametag/spirit-nametag.jar");
         if(!jar.isFile()) return;
         javaArgList.add("-Dfabric.addMods=" + jar.getAbsolutePath());
+        // The same helper also changes the skin and cape of the running game (in-game Wardrobe)
+        javaArgList.add("-Dspirit.skinFlag=" + git.artdeell.mojo.wardrobe.InGameWardrobe.flagFile().getAbsolutePath());
+        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritOwnNametag", true)) javaArgList.add("-Dspirit.ownNametag=false");
     }
 
     public static final String SPIRIT_EXACT_FPS_PREF = "spiritExactFps";

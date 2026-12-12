@@ -304,6 +304,7 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
                      case 3: dialogSendCustomKey(); break;
                      case 4: openQuickSettings(); break;
                      case 5: openCustomControls(); break;
+                     case 6: git.artdeell.mojo.wardrobe.InGameWardrobe.show(GameActivity.this, account); break;
                 }
                 drawerLayout.closeDrawers();
             };

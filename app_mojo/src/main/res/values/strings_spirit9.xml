@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spirit_wardrobe_title">Wardrobe</string>
+    <string name="spirit_wardrobe_skin_library">Skin library</string>
+    <string name="spirit_wardrobe_cape_library">Capes</string>
+    <string name="spirit_wardrobe_loading">Loading…</string>
+    <string name="spirit_wardrobe_net_failed">Needs internet: %1$s</string>
+    <string name="spirit_wardrobe_done">"%1$s" is on.</string>
+    <string name="spirit_wardrobe_slim_note">If the arms look wrong, join the world again (slim and wide models change on join).</string>
+    <string name="spirit_wardrobe_cape_rejoin">There was no cape slot yet: join the world again to see the cape.</string>
+    <string name="spirit_wardrobe_saved_rejoin">"%1$s" saved. Join the world again to see it (instant change works on Fabric instances).</string>
+</resources>

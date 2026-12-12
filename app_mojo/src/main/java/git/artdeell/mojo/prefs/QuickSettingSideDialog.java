@@ -142,11 +142,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         }
         bindControlSwitcher();
         bindPerformanceExtras();
-        View changeSkin = mDialogContent.findViewById(R.id.spirit_qs_change_skin);
-        if(changeSkin != null) {
-            if(getSkinGameDir() == null) changeSkin.setVisibility(View.GONE);
-            else changeSkin.setOnClickListener(v -> git.artdeell.mojo.wardrobe.InGameSkin.show((android.app.Activity) mDialogContent.getContext(), getSkinGameDir(), getSkinAccount()));
-        }
         // Bind layout elements
         mGyroSwitch = mDialogContent.findViewById(R.id.checkboxGyro);
         mGyroXSwitch = mDialogContent.findViewById(R.id.checkboxGyroX);

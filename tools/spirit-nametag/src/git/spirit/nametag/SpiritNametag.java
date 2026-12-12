@@ -8,7 +8,13 @@ public class SpiritNametag implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        System.out.println("[SpiritNametag] loaded, own name tag helper active");
+        System.out.println("[SpiritNametag] loaded, own name tag helper " + (nametagOn() ? "active" : "off"));
+        try { SkinReload.start(); } catch (Throwable t) { System.out.println("[SpiritSkin] not started: " + t); }
+    }
+
+    /** The launcher setting "Show my name in 3rd person" (-Dspirit.ownNametag=false turns it off) */
+    public static boolean nametagOn() {
+        return !"false".equals(System.getProperty("spirit.ownNametag"));
     }
 
     /** Called from the mixins the first time they decide for your own player. */
