@@ -314,6 +314,25 @@ public class JavaRunner {
                 if(!hasArg(args, "-XX:InitiatingHeapOccupancyPercent")) args.add("-XX:InitiatingHeapOccupancyPercent=20");
             }
         }
+        addLeanHeapArgs(args, javaVersion);
+    }
+
+    /**
+     * "Lean memory": lets the heap shrink back after a burst (loading chunks, big farms) instead of staying as large as
+     * it grew, and shares identical strings. Plain product flags, skipped when the user or the version json chose a
+     * collector or set these themselves. Not measured on a phone, so no promise about how much memory it saves.
+     */
+    private static void addLeanHeapArgs(List<String> args, int javaVersion) {
+        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritLeanHeap", true)) return;
+        if(!hasArg(args, "-XX:MinHeapFreeRatio") && !hasArg(args, "-XX:MaxHeapFreeRatio")) {
+            args.add("-XX:MinHeapFreeRatio=10");
+            args.add("-XX:MaxHeapFreeRatio=30");
+        }
+        boolean otherCollector = hasArg(args, "-XX:+UseSerialGC") || hasArg(args, "-XX:+UseParallelGC")
+                || hasArg(args, "-XX:+UseZGC") || hasArg(args, "-XX:+UseShenandoahGC");
+        if(javaVersion >= 11 && !otherCollector && !hasArg(args, "-XX:+UseStringDeduplication") && !hasArg(args, "-XX:-UseStringDeduplication")) {
+            args.add("-XX:+UseStringDeduplication");
+        }
     }
 
     /**

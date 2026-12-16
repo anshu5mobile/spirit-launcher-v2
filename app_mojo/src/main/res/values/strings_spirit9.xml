@@ -16,4 +16,12 @@
     <string name="spirit_skin_manager_title">Skin manager</string>
     <string name="spirit_skin_manager_sub">Library and favourites</string>
     <string name="spirit_browse_replaced">Older version moved to the backup folder (.spirit_backup/mods): %s</string>
+    <string name="spirit_boost_title">Boost performance</string>
+    <string name="spirit_boost_info">Installs well known performance mods for this instance (the right build for its Minecraft version and loader), with their required libraries. Mods you already have are not downloaded again. You can switch any of them off in Installed.</string>
+    <string name="spirit_boost_safe">Safe boost: Lithium, FerriteCore, ModernFix, EntityCulling, Cull Leaves</string>
+    <string name="spirit_boost_max">Max boost: Sodium, Sodium Extra, ImmediatelyFast, MoreCulling</string>
+    <string name="spirit_boost_need_loader">Boost needs a mod loader. Pick a Fabric or Quilt instance first.</string>
+    <string name="spirit_boost_need_renderer">Sodium needs a modern renderer. Set Zink or LTW in Settings, Video, Renderer first. With the current renderer (gl4es) the game would not start.</string>
+    <string name="spirit_boost_optifine">This instance uses OptiFine, which does not work together with Sodium.</string>
+    <string name="spirit_boost_unsupported">No build for this version or loader: %s</string>
 </resources>

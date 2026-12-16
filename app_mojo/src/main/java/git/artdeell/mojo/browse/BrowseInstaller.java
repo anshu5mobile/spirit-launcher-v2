@@ -38,6 +38,8 @@ public final class BrowseInstaller {
         public final List<String> skippedDependencies = new ArrayList<>();
         /** Older / other versions of the installed mod that were moved to the backup folder */
         public final List<String> replaced = new ArrayList<>();
+        /** Boost mods that have no build for this Minecraft version or loader */
+        public final List<String> unsupported = new ArrayList<>();
     }
 
     private static String displayName(File f) {
@@ -101,6 +103,44 @@ public final class BrowseInstaller {
         return out;
     }
 
+    /** Mods that make the game faster without changing how it looks or plays (Fabric and Quilt) */
+    public static final String[] BOOST_SAFE = {"lithium", "ferrite-core", "modernfix", "entityculling", "cull-leaves"};
+    /** Rendering engine and extras: Sodium needs a renderer with modern OpenGL (Zink or LTW), not gl4es */
+    public static final String[] BOOST_MAX = {"sodium", "sodium-extra", "immediatelyfast", "moreculling"};
+
+    /**
+     * Installs a set of performance mods (by Modrinth slug) for this instance. Every mod is looked up for the
+     * instance's Minecraft version and loader, its required dependencies come with it, and anything that is already
+     * installed (any version, switched on or off) is not downloaded again. Slugs with no build for this version are
+     * listed in {@link Result#unsupported}.
+     */
+    public static Result installBoost(BrowseTarget target, String[] slugs) throws IOException {
+        Result result = new Result();
+        try {
+            Map<String, File> installed = installedProjects(target);
+            for(String slug : slugs) {
+                ModrinthClient.Version version = null;
+                try {
+                    List<ModrinthClient.Version> options = ModrinthClient.versions(slug, target.mcVersion, target.loaders);
+                    if(!options.isEmpty()) version = options.get(0);
+                } catch (IOException e) {
+                    // not available for this loader or version (Modrinth answers 404), or a network hiccup
+                }
+                if(version == null) { result.unsupported.add(slug); continue; }
+                Set<String> seen = new HashSet<>();
+                if(version.projectId != null) seen.add(version.projectId);
+                try {
+                    installOne(target, BrowseKind.MODS, version, result, seen, 0, installed);
+                } catch (IOException e) {
+                    result.unsupported.add(slug);
+                }
+            }
+        } finally {
+            ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+        }
+        return result;
+    }
+
     private static void installOne(BrowseTarget target, BrowseKind kind, ModrinthClient.Version version,
                                    Result result, Set<String> seenProjects, int depth,
                                    Map<String, File> installed) throws IOException {
@@ -118,6 +158,7 @@ public final class BrowseInstaller {
         } else {
             download(file, destination);
             result.added.add(file.name);
+            if(version.projectId != null) installed.put(version.projectId, destination);
             if(sameProject != null && sameProject.isFile()) {
                 // The mod the player asked for is installed in an older or newer version: two versions of one mod
                 // stop the game, so the old file goes to the backup folder (it can be put back from there)

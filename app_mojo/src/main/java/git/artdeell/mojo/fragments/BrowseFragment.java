@@ -66,6 +66,7 @@ public class BrowseFragment extends Fragment {
 
     private LinearLayout mList;
     private View mBulkRow;
+    private TextView mBoost;
     private TextView mEmpty, mTargetText, mSortView, mInstalledToggle, mUpdateAll, mMore;
     private ProgressBar mProgress;
     private EditText mInput;
@@ -195,6 +196,8 @@ public class BrowseFragment extends Fragment {
         mMore.setOnClickListener(v -> searchPage());
         view.findViewById(R.id.spirit_browse_filters).setOnClickListener(v -> openFilters());
         mUpdateAll.setOnClickListener(v -> updateAllMods());
+        mBoost = view.findViewById(R.id.spirit_browse_boost);
+        mBoost.setOnClickListener(v -> askBoost());
         mEmpty.setOnClickListener(v -> reload()); // tap to retry after an error
 
         Saved saved = sSaved;
@@ -335,6 +338,7 @@ public class BrowseFragment extends Fragment {
         mInput.setEnabled(!mInstalledMode);
         mInstalledToggle.setText(mInstalledMode ? R.string.spirit_browse_back_to_browse
                 : servers ? R.string.spirit_server_mine : R.string.spirit_browse_installed);
+        mBoost.setVisibility(mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
         mUpdateAll.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
         mBulkRow.setVisibility(mInstalledMode && mKind == BrowseKind.MODS ? View.VISIBLE : View.GONE);
         updateTargetText();
@@ -798,6 +802,9 @@ public class BrowseFragment extends Fragment {
 
     private static String summarize(android.content.Context c, BrowseInstaller.Result r) {
         StringBuilder sb = new StringBuilder();
+        if(!r.unsupported.isEmpty()) {
+            sb.append(c.getString(R.string.spirit_boost_unsupported, TextUtils.join(", ", r.unsupported))).append("\n\n");
+        }
         if(!r.added.isEmpty()) sb.append(c.getString(R.string.spirit_browse_added, TextUtils.join(", ", r.added)));
         if(!r.alreadyThere.isEmpty()) {
             if(sb.length() > 0) sb.append("\n\n");
@@ -1181,6 +1188,57 @@ public class BrowseFragment extends Fragment {
                     : app.getString(R.string.spirit_browse_updated, TextUtils.join(", ", updated));
             ContextExecutor.executeActivity(activity -> new AlertDialog.Builder(activity)
                     .setTitle(R.string.spirit_browse_update_all)
+                    .setMessage(message)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show());
+            Tools.runOnUiThread(() -> { if(isAlive() && mInstalledMode) reload(); });
+        });
+    }
+
+    // ---------------------------------------------------------------- performance boost
+
+    private void askBoost() {
+        final BrowseTarget target = mTarget;
+        if(target == null) { showEmpty(getString(R.string.spirit_browse_no_instance)); return; }
+        if(target.isVanilla()) {
+            new AlertDialog.Builder(requireContext()).setTitle(R.string.spirit_boost_title)
+                    .setMessage(R.string.spirit_boost_need_loader).setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        String[] items = {getString(R.string.spirit_boost_safe), getString(R.string.spirit_boost_max)};
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.spirit_boost_title)
+                .setMessage(R.string.spirit_boost_info)
+                .setItems(items, (d, which) -> {
+                    if(which == 0) startBoost(target, BrowseInstaller.BOOST_SAFE);
+                    else if(target.versionId != null && target.versionId.toLowerCase(java.util.Locale.ROOT).contains("optifine")) {
+                        new AlertDialog.Builder(requireContext()).setTitle(R.string.spirit_boost_title)
+                                .setMessage(R.string.spirit_boost_optifine).setPositiveButton(android.R.string.ok, null).show();
+                    } else if("opengles2".equals(git.artdeell.mojo.prefs.LauncherPreferences.PREF_RENDERER)) {
+                        new AlertDialog.Builder(requireContext()).setTitle(R.string.spirit_boost_title)
+                                .setMessage(R.string.spirit_boost_need_renderer).setPositiveButton(android.R.string.ok, null).show();
+                    } else startBoost(target, BrowseInstaller.BOOST_MAX);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void startBoost(final BrowseTarget target, final String[] slugs) {
+        if(!ProgressLayout.ensureNoOngoingTasks(requireContext())) return;
+        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.global_waiting);
+        final android.content.Context app = requireContext().getApplicationContext();
+        MojoApplication.sExecutorService.execute(() -> {
+            String summary;
+            try {
+                summary = summarize(app, BrowseInstaller.installBoost(target, slugs));
+            } catch (IOException | RuntimeException e) {
+                ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                Tools.showErrorRemote(app, R.string.spirit_browse_install_failed, e);
+                return;
+            }
+            final String message = summary;
+            ContextExecutor.executeActivity(activity -> new AlertDialog.Builder(activity)
+                    .setTitle(R.string.spirit_boost_title)
                     .setMessage(message)
                     .setPositiveButton(android.R.string.ok, null)
                     .show());
