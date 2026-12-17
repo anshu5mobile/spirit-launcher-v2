@@ -24,4 +24,10 @@
     <string name="spirit_boost_need_renderer">Sodium needs a modern renderer. Set Zink or LTW in Settings, Video, Renderer first. With the current renderer (gl4es) the game would not start.</string>
     <string name="spirit_boost_optifine">This instance uses OptiFine, which does not work together with Sodium.</string>
     <string name="spirit_boost_unsupported">No build for this version or loader: %s</string>
+    <string name="log_view_filter_all">All</string>
+    <string name="log_view_filter_warn">Warn+</string>
+    <string name="log_view_filter_error">Errors</string>
+    <string name="log_view_clear">Clear</string>
+    <string name="log_view_copy">Copy</string>
+    <string name="log_view_copied">Log copied</string>
 </resources>

@@ -323,7 +323,7 @@ public class JavaRunner {
      * collector or set these themselves. Not measured on a phone, so no promise about how much memory it saves.
      */
     private static void addLeanHeapArgs(List<String> args, int javaVersion) {
-        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritLeanHeap", true)) return;
+        if(!LauncherPreferences.DEFAULT_PREF.getBoolean("spiritLeanHeap", false)) return;
         if(!hasArg(args, "-XX:MinHeapFreeRatio") && !hasArg(args, "-XX:MaxHeapFreeRatio")) {
             args.add("-XX:MinHeapFreeRatio=10");
             args.add("-XX:MaxHeapFreeRatio=30");
