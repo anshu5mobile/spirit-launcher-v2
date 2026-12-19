@@ -4,6 +4,10 @@ name: Spirit verify (manual, no release)
 # report. The AAB is deliberately not uploaded or published. Nothing here touches Play Console or any secret.
 on:
   workflow_dispatch:
+  # also runs when this file changes, so it can be started from the spirit-ui branch (dispatch needs the default branch)
+  push:
+    branches: [spirit-ui]
+    paths: ['.github/workflows/spirit-verify.yml', 'tools/verify_native_alignment.py']
 
 jobs:
   verify:
