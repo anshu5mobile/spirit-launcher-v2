@@ -28,6 +28,9 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
 
+    <!-- Added by a prebuilt dependency (found in the merged AAB manifest); nothing in Spirit's code or submodules uses it -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+
     <application
         android:name=".MojoApplication"
         android:allowBackup="false"
