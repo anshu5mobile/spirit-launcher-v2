@@ -48,6 +48,23 @@ public class ZipUtils {
         return target;
     }
 
+    /**
+     * Validates a symbolic link taken from a tar archive. The link itself is placed with {@link #safeResolve},
+     * and what it points to has to stay inside destination as well (absolute targets are refused).
+     * @return the link location, or null when the link must be skipped
+     */
+    public static File safeSymlinkLocation(File destination, String entryName, String linkTarget) throws IOException {
+        if(linkTarget == null || linkTarget.isEmpty() || linkTarget.startsWith("/")) return null;
+        File link = safeResolve(destination, entryName);
+        File parent = link.getParentFile();
+        if(parent == null) return null;
+        File resolvedTarget = new File(parent, linkTarget);
+        String base = destination.getCanonicalPath();
+        String path = resolvedTarget.getCanonicalPath();
+        if(!path.equals(base) && !path.startsWith(base + File.separator)) return null;
+        return link;
+    }
+
     public static void zipExtract(ZipFile zipFile, String dirName, File destination) throws IOException {
         Enumeration<? extends ZipEntry> zipEntries = zipFile.entries();
 

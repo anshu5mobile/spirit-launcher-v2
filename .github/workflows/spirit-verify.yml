@@ -1,0 +1,84 @@
+name: Spirit verify (manual, no release)
+
+# Builds the Play variant with a THROWAWAY key created inside this job, inspects the result and uploads only a text
+# report. The AAB is deliberately not uploaded or published. Nothing here touches Play Console or any secret.
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    env:
+      CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Get LTW
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          repo: MojoLauncher/LTW
+          workflow: android.yml
+          workflow_conclusion: success
+          name: output-aar
+          path: app_mojo/libs
+
+      - name: Get Mesa
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          github_token: ${{ secrets.MESA_ACTIONS }}
+          repo: MojoLauncher/mesa-unified2
+          workflow: android.yml
+          workflow_conclusion: success
+          branch: mojo/26.2
+          name: mesa-aar
+          path: app_mojo/libs
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.5"
+      - uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Archive guard tests (real ZipUtils)
+        run: |
+          mkdir -p out
+          tools/archive-guard-test/run.sh 2>&1 | tee out/archive-guard.txt
+
+      - name: Throwaway signing key (test only)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -alias t -keyalg RSA -keysize 2048 -validity 2 \
+            -storepass throwaway1 -keypass throwaway1 -dname "CN=throwaway test key"
+          echo "SPIRIT_KEYSTORE_PATH=$RUNNER_TEMP/throwaway.jks" >> $GITHUB_ENV
+          echo "SPIRIT_KEYSTORE_PASSWORD=throwaway1" >> $GITHUB_ENV
+          echo "SPIRIT_KEY_ALIAS=t" >> $GITHUB_ENV
+          echo "SPIRIT_KEY_PASSWORD=throwaway1" >> $GITHUB_ENV
+
+      - name: Build spiritPlay AAB
+        run: gradle :app_mojo:bundleFullSpiritPlay 2>&1 | tee out/gradle-spiritPlay.log | tail -40
+
+      - name: Inspect AAB
+        run: |
+          set -x
+          AAB=$(find app_mojo/build/outputs/bundle -name '*.aab' | head -1)
+          echo "AAB: $AAB" | tee out/aab-report.txt
+          ls -l "$AAB" | tee -a out/aab-report.txt
+          curl -sL -o bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          { echo "== manifest (bundletool dump manifest) =="; java -jar bundletool.jar dump manifest --bundle "$AAB"; } >> out/aab-report.txt 2>&1
+          { echo; echo "== permissions =="; java -jar bundletool.jar dump manifest --bundle "$AAB" --xpath /manifest/uses-permission/@android:name; } >> out/aab-report.txt 2>&1
+          { echo; echo "== package =="; java -jar bundletool.jar dump manifest --bundle "$AAB" --xpath /manifest/@package; } >> out/aab-report.txt 2>&1
+          { echo; echo "== signature (jarsigner) =="; jarsigner -verify -verbose:summary "$AAB" | tail -5; keytool -printcert -jarfile "$AAB" | head -8; } >> out/aab-report.txt 2>&1
+          { echo; echo "== 16 KB alignment of native libs, incl. bundled runtime archives =="; python3 tools/verify_native_alignment.py "$AAB" app_mojo/build/intermediates/remote_asset_set app_mojo/build/intermediates/download_deps; } > out/native-alignment.txt 2>&1 || true
+          tail -3 out/native-alignment.txt
+
+      - name: Upload report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spirit-verify-report
+          path: out/

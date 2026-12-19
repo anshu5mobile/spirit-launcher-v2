@@ -257,9 +257,17 @@ public class MultiRTUtils {
                 git.artdeell.mojo.utils.FileUtils.ensureParentDirectory(destPath);
                 if (tarEntry.isSymbolicLink()) {
                     try {
-                        // android.system.Os
-                        // Libcore one support all Android versions
-                        Os.symlink(tarEntry.getName(), tarEntry.getLinkName());
+                        // The link has to stay inside the runtime folder, and so does what it points to.
+                        // Os.symlink(target, linkPath): the arguments used to be swapped, which put the link at a
+                        // location taken from the archive without any check.
+                        File linkLocation = git.artdeell.mojo.utils.ZipUtils.safeSymlinkLocation(dest, tarEntry.getName(), tarEntry.getLinkName());
+                        if(linkLocation == null) {
+                            Log.w("MultiRT", "Skipped unsafe symbolic link: " + tarEntry.getName());
+                        } else if(!linkLocation.exists()) {
+                            // android.system.Os
+                            // Libcore one support all Android versions
+                            Os.symlink(tarEntry.getLinkName(), linkLocation.getAbsolutePath());
+                        }
                     } catch (Throwable e) {
                         Log.e("MultiRT", e.toString());
                     }
