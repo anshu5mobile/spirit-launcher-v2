@@ -37,6 +37,17 @@ public class ZipUtils {
      * @param destination The destination directory to extract the files into
      * @throws IOException if it was not possible to create a directory or file extraction failed
      */
+    /** Resolves an archive entry name inside destination and refuses names that escape it (zip-slip). */
+    public static File safeResolve(File destination, String entryName) throws IOException {
+        File target = new File(destination, entryName);
+        String base = destination.getCanonicalPath();
+        String path = target.getCanonicalPath();
+        if(!path.equals(base) && !path.startsWith(base + File.separator)) {
+            throw new IOException("Blocked archive entry outside of target directory: " + entryName);
+        }
+        return target;
+    }
+
     public static void zipExtract(ZipFile zipFile, String dirName, File destination) throws IOException {
         Enumeration<? extends ZipEntry> zipEntries = zipFile.entries();
 
@@ -45,7 +56,7 @@ public class ZipUtils {
             ZipEntry zipEntry = zipEntries.nextElement();
             String entryName = zipEntry.getName();
             if(!entryName.startsWith(dirName) || zipEntry.isDirectory()) continue;
-            File zipDestination = new File(destination, entryName.substring(dirNameLen));
+            File zipDestination = safeResolve(destination, entryName.substring(dirNameLen));
             FileUtils.ensureParentDirectory(zipDestination);
             try (InputStream inputStream = zipFile.getInputStream(zipEntry);
                  OutputStream outputStream = new FileOutputStream(zipDestination)) {
@@ -64,10 +75,12 @@ public class ZipUtils {
         ZipEntry entry;
         while((entry = inputStream.getNextEntry()) != null) {
             if(entry.isDirectory()) {
-                FileUtils.ensureDirectory(new File(destination, entry.getName()));
+                FileUtils.ensureDirectory(safeResolve(destination, entry.getName()));
                 continue;
             }
-            try(FileOutputStream fs = new FileOutputStream(new File(destination, entry.getName()))) {
+            File out = safeResolve(destination, entry.getName());
+            FileUtils.ensureParentDirectory(out);
+            try(FileOutputStream fs = new FileOutputStream(out)) {
                 IOUtils.copy(inputStream, fs);
             }
         }

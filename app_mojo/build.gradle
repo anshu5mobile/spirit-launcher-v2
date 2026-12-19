@@ -25,7 +25,7 @@ def getVersionName = {
     }else {
         def branchName = currentBranch.getName()
         def commitAbbreviation = latestCommit.abbreviatedId
-        return "justicia-${dateToday}-${commitAbbreviation}-${branchName}"
+        return "spirit-${dateToday}-${commitAbbreviation}-${branchName}"
     }
 }
 
@@ -70,6 +70,17 @@ android {
             keyAlias "androiddebugkey"
             keyPassword "android"
         }
+        // Spirit Launcher's own upload key. Nothing is stored in the repository: point the variables at a keystore
+        // that only AV Studios holds (see RELEASE_CHECKLIST.md). Without them the task fails instead of silently
+        // falling back to somebody else's key.
+        spiritUpload {
+            if(System.getenv("SPIRIT_KEYSTORE_PATH") != null) {
+                storeFile file(System.getenv("SPIRIT_KEYSTORE_PATH"))
+                storePassword System.getenv("SPIRIT_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SPIRIT_KEY_ALIAS")
+                keyPassword System.getenv("SPIRIT_KEY_PASSWORD")
+            }
+        }
         googlePlayBuild {
             storeFile file("mojo_upload_next.jks")
             storePassword System.getenv("UPLOAD_KEYSTORE_PASSWORD")
@@ -85,7 +96,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "git.artdeell.mjlaunch"
+        applicationId "com.avstudios.spiritlauncher"
         minSdkVersion 21
         targetSdkVersion 36
         versionCode getDateSeconds()
@@ -117,8 +128,8 @@ android {
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.customDebug
-            resValue 'string', 'application_package', 'git.artdeell.mjlaunch.debug'
-            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.scoped.gamefolder.debug'
+            resValue 'string', 'application_package', 'com.avstudios.spiritlauncher.debug'
+            resValue 'string', 'storageProviderAuthorities', 'com.avstudios.spiritlauncher.scoped.gamefolder.debug'
         }
         proguard {
             initWith debug
@@ -138,12 +149,18 @@ android {
             // defaultConfig already set
             // multiDexEnabled = true
             // debuggable = true
-            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.scoped.gamefolder'
-            resValue 'string', 'application_package', 'git.artdeell.mjlaunch'
+            resValue 'string', 'storageProviderAuthorities', 'com.avstudios.spiritlauncher.scoped.gamefolder'
+            resValue 'string', 'application_package', 'com.avstudios.spiritlauncher'
         }
         gplay {
             initWith release
             signingConfig signingConfigs.googlePlayBuild
+            matchingFallbacks += List.of("release")
+        }
+        // Play Store build: bundleFullSpiritPlay. Uses the Spirit upload key and removes in-app APK installing.
+        spiritPlay {
+            initWith release
+            signingConfig signingConfigs.spiritUpload
             matchingFallbacks += List.of("release")
         }
         pubRelease {

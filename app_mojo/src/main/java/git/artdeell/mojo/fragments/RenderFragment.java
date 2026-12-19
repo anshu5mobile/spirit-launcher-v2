@@ -200,6 +200,10 @@ public class RenderFragment extends Fragment {
     }
 
     private void confirmInstall() {
+        if(!PluginInstaller.isSupported()) {
+            Tools.openURL(requireActivity(), PluginInstaller.FFMPEG_PAGE);
+            return;
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.spirit_render_plugin)
                 .setMessage(R.string.spirit_render_install_confirm)

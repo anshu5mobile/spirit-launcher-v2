@@ -12,3 +12,10 @@ app_mojo/.cxx/
 /app_mojo/libs/ltw-release.aar
 /tools/spirit-fps-agent/out/
 /tools/spirit-nametag/out/
+
+# Spirit release keys (never commit)
+*.jks
+!/app_mojo/mojo_release_next.jks
+!/app_mojo/mojo_upload_next.jks
+*.p12
+keystore.properties

@@ -29,6 +29,11 @@ public final class PluginInstaller {
     public static final String FFMPEG_URL = "https://github.com/MojoLauncher/FFmpegPlugin/releases/download/rel/app-release.apk";
     public static final String FFMPEG_PAGE = "https://github.com/MojoLauncher/FFmpegPlugin/releases";
 
+    /** The Play Store build does not install other apps by itself (see src/spiritPlay manifest), it links to the page instead. */
+    public static boolean isSupported() {
+        return !"spiritPlay".equals(git.artdeell.mojo.BuildConfig.BUILD_TYPE);
+    }
+
     public interface Progress {
         void onProgress(int percent);
     }
@@ -80,6 +85,7 @@ public final class PluginInstaller {
      * @return false when the person first has to allow installs from this app (the settings page was opened)
      */
     public static boolean install(@NonNull Activity activity, @NonNull File apk) {
+        if(!isSupported()) return false;
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName()));
             activity.startActivity(settings);

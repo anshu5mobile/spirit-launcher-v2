@@ -35,14 +35,15 @@
     <string name="spirit_tab_worlds">Worlds</string>
     <string name="spirit_about_title">About and Credits</string>
     <string name="spirit_about_discord">Join our Discord</string>
-    <string name="spirit_about_made">Made by AV Studios</string>
-    <string name="spirit_about_made_sub">A Minecraft Java launcher for Android, tuned for low-end phones.</string>
+    <string name="spirit_about_made">Spirit Launcher\nDeveloped by AV Studios</string>
+    <string name="spirit_about_made_sub">An independent, third-party Minecraft: Java Edition launcher for Android, tuned for low-end phones.</string>
     <string name="spirit_about_oss">Open source credits</string>
     <string name="spirit_about_oss_sub">Built on MojoLauncher and PojavLauncher by their contributors. Licensed under LGPL-3.0, all original copyright notices kept.</string>
-    <string name="spirit_about_legal">Not affiliated with Mojang or Microsoft</string>
-    <string name="spirit_about_legal_sub">Minecraft is a trademark of Mojang Studios.</string>
+    <string name="spirit_about_legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</string>
+    <string name="spirit_about_legal_sub">Minecraft is a trademark of Mojang Synergies AB / Microsoft. You need your own copy of the game to play. Spirit Launcher does not include or distribute Minecraft game files.</string>
     <string name="spirit_about_license">View license</string>
     <string name="spirit_about_source">Source code</string>
     <string name="spirit_live_stats">Live RAM counter</string>
     <string name="spirit_fps_boost">Performance mode (70% resolution, lighter game options)</string>
+    <string name="spirit_about_privacy">Privacy policy</string>
 </resources>

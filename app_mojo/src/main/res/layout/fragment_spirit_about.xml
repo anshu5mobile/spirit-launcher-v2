@@ -238,5 +238,19 @@
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/spirit_about_privacy"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/spirit_card_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="@string/spirit_about_privacy"
+        android:textColor="@color/spirit_lime"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 </LinearLayout>
 </ScrollView>

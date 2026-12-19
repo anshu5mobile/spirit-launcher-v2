@@ -1,3 +1,17 @@
+<H1 align="center">Spirit Launcher</H1>
+
+**Spirit Launcher** by **AV Studios** (developer: ItsAnshuXD) is an independent, third-party Minecraft: Java Edition launcher for Android, tuned for low-end phones.
+
+> NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+
+Spirit Launcher is a fork of [MojoLauncher](https://github.com/MojoLauncher/MojoLauncher), which is based on [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher). All original credits and licences are kept (GNU LGPL v3, see `LICENSE`, `OPEN_SOURCE_NOTICES.md`, `THIRD_PARTY_LICENSES.md`, `SOURCE_CODE_AVAILABILITY.md`). It does not include Minecraft; you need your own copy and account.
+
+Docs: [Privacy policy](PRIVACY_POLICY.md) · [Data safety](DATA_SAFETY_DECLARATION.md) · [Security audit](SECURITY_AUDIT.md) · [Play readiness](PLAY_STORE_READINESS.md) · [Release checklist](RELEASE_CHECKLIST.md) · [Changelog](CHANGELOG.md)
+
+---
+
+## Upstream README (MojoLauncher)
+
 <H1 align="center">MojoLauncher (a.k.a. MJLauncher)</H1>
 
 <a href="./README_RU.md">Readme на русском</a>

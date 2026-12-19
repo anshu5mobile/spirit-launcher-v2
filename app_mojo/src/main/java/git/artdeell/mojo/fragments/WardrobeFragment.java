@@ -802,6 +802,26 @@ public class WardrobeFragment extends Fragment {
         final boolean slim = mSlim;
         final String name = mName;
         if(mUrl == null && LauncherPreferences.DEFAULT_PREF.getBoolean(PREF_AUTO_SKIN, true)) {
+            // The upload sends the skin image to a public file host (catbox.moe): ask once before doing it
+            String consent = LauncherPreferences.DEFAULT_PREF.getString("spiritSkinUploadConsent", "");
+            if(consent.isEmpty()) {
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.spirit_skin_upload_consent_title)
+                        .setMessage(R.string.spirit_skin_upload_consent_msg)
+                        .setPositiveButton(R.string.spirit_skin_upload_consent_yes, (d, w) -> {
+                            LauncherPreferences.DEFAULT_PREF.edit().putString("spiritSkinUploadConsent", "yes").apply();
+                            applySkin();
+                        })
+                        .setNegativeButton(R.string.spirit_skin_upload_consent_no, (d, w) -> {
+                            LauncherPreferences.DEFAULT_PREF.edit().putString("spiritSkinUploadConsent", "no").apply();
+                            applySkin();
+                        })
+                        .show();
+                return;
+            }
+        }
+        if(mUrl == null && LauncherPreferences.DEFAULT_PREF.getBoolean(PREF_AUTO_SKIN, true)
+                && "yes".equals(LauncherPreferences.DEFAULT_PREF.getString("spiritSkinUploadConsent", ""))) {
             // A skin from the gallery has no link yet: make one so Auto Skin can use it on servers
             if(mStatus != null) mStatus.setText(R.string.spirit_skin_uploading);
             MojoApplication.sExecutorService.execute(() -> {

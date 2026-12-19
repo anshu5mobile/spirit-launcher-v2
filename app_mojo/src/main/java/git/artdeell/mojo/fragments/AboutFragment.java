@@ -18,6 +18,8 @@ public class AboutFragment extends Fragment {
     private static final String LICENSE_URL = "https://www.gnu.org/licenses/lgpl-3.0.html";
     private static final String SOURCE_URL = "https://github.com/anshu5mobile/spirit-launcher-v2";
 
+    private static final String PRIVACY_URL = "https://github.com/anshu5mobile/spirit-launcher-v2/blob/spirit-ui/PRIVACY_POLICY.md";
+
     public AboutFragment() {
         super(R.layout.fragment_spirit_about);
     }
@@ -30,6 +32,7 @@ public class AboutFragment extends Fragment {
                 Tools.openURL(requireActivity(), getString(R.string.social_media_invite)));
         view.findViewById(R.id.spirit_about_donate).setOnClickListener(v -> showDonate());
         view.findViewById(R.id.spirit_about_license).setOnClickListener(v -> Tools.openURL(requireActivity(), LICENSE_URL));
+        view.findViewById(R.id.spirit_about_privacy).setOnClickListener(v -> Tools.openURL(requireActivity(), PRIVACY_URL));
         view.findViewById(R.id.spirit_about_source).setOnClickListener(v -> Tools.openURL(requireActivity(), SOURCE_URL));
     }
 

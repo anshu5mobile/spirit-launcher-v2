@@ -30,4 +30,8 @@
     <string name="log_view_clear">Clear</string>
     <string name="log_view_copy">Copy</string>
     <string name="log_view_copied">Log copied</string>
+    <string name="spirit_skin_upload_consent_title">Upload skin for servers?</string>
+    <string name="spirit_skin_upload_consent_msg">To show your skin on servers, the skin image can be uploaded to a free public file host (catbox.moe). Anyone with the link can see it. If you decline, the skin is only used offline and in this launcher\'s own skin server.</string>
+    <string name="spirit_skin_upload_consent_yes">Upload</string>
+    <string name="spirit_skin_upload_consent_no">Don\'t upload</string>
 </resources>

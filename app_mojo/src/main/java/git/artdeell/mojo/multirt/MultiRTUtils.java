@@ -253,7 +253,7 @@ public class MultiRTUtils {
                 final String tarEntryName = tarEntry.getName();
                 ProgressLayout.setProgress(ProgressLayout.UNPACK_RUNTIME, 100, R.string.global_unpacking, tarEntryName);
 
-                File destPath = new File(dest, tarEntry.getName());
+                File destPath = git.artdeell.mojo.utils.ZipUtils.safeResolve(dest, tarEntry.getName());
                 git.artdeell.mojo.utils.FileUtils.ensureParentDirectory(destPath);
                 if (tarEntry.isSymbolicLink()) {
                     try {
