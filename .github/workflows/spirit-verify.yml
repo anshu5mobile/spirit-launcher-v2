@@ -78,7 +78,11 @@ jobs:
           { echo; echo "== package =="; java -jar bundletool.jar dump manifest --bundle "$AAB" --xpath /manifest/@package; } >> out/aab-report.txt 2>&1
           { echo; echo "== signature (jarsigner) =="; jarsigner -verify -verbose:summary "$AAB" | tail -5; keytool -printcert -jarfile "$AAB" | head -8; } >> out/aab-report.txt 2>&1
           { echo; echo "== 16 KB alignment of native libs, incl. bundled runtime archives =="; python3 tools/verify_native_alignment.py "$AAB" app_mojo/build/intermediates/remote_asset_set app_mojo/build/intermediates/download_deps; } > out/native-alignment.txt 2>&1 || true
-          tail -3 out/native-alignment.txt
+          echo "#### REPORT permissions/package/signature"; sed -n '/== permissions ==/,$p' out/aab-report.txt
+          echo "#### REPORT merged manifest (application/service/provider lines)"; grep -E "android:name|android:allowBackup|android:authorities|android:exported|targetSdk|minSdk|versionName" out/aab-report.txt | head -120
+          echo "#### REPORT native alignment FAIL lines"; grep -E "^FAIL" out/native-alignment.txt || echo "none"
+          echo "#### REPORT native alignment summary"; tail -2 out/native-alignment.txt
+          echo "#### REPORT ELF count by 64-bit ABI"; grep -E "^OK|^FAIL" out/native-alignment.txt | sed -E 's#.*(arm64-v8a|x86_64).*#\1#;t;d' | sort | uniq -c
 
       - name: Upload report only
         if: always()

@@ -19,7 +19,7 @@ Status column: **Confirmed** = licence stated in this repository (README or `app
 | OpenAL Soft (alsoft-android-aar) | Audio output | LGPL-2.0+ | Confirmed (README); relinking obligation, see below |
 | Oboe | Audio | Apache-2.0 | Confirmed (README) |
 | pro-grade | Java sandbox | Apache-2.0 | Confirmed (README) |
-| **authlib-injector** (yushijinhun) | ely.by / local skin server javaagent, bundled in `assets/components/authlib-injector` | **AGPL-3.0** | Confirmed (README). **LEGAL REVIEW:** it is shipped as a separate jar loaded as a Java agent in the game process; confirm that this separate-work arrangement meets AGPL/LGPL obligations and that its source is offered |
+| **authlib-injector 1.2.8** (yushijinhun) | ely.by / local skin server javaagent, bundled in `assets/components/authlib-injector` | **AGPL-3.0** | Confirmed (README). **LEGAL REVIEW:** it is shipped as a separate jar loaded as a Java agent in the game process; confirm that this separate-work arrangement meets AGPL/LGPL obligations and that its source is offered |
 | Caciocavallo (cacio-*) | AWT support for installers | GPLv2 + Classpath Exception | **Verify** |
 | Android Support Libraries / AndroidX | UI | Apache-2.0 | Confirmed (README) |
 | Gson 2.8.6, Apache Commons (codec, io, compress, ExagearApacheCommons.jar) | Utilities | Apache-2.0 | Verify (not shown in repo) |
@@ -28,6 +28,10 @@ Status column: **Confirmed** = licence stated in this repository (README or `app
 | HtmlCleaner 2.29 | OptiFine page parsing | BSD-3-Clause | Verify |
 | checkerboarddrawable, ExtendedView, android_gamepad_remapper, virtual-joystick-android, portrait-sdp/ssp | UI/controls | Various | **Verify each** |
 | shaderc, spvc (AAR) | Shader compilation | Apache-2.0 | Verify |
+| FreeType (`libfreetype.so`) | Font rendering for AWT | FreeType License or GPLv2 | **Verify** |
+| JNA (`libjnidispatch.so`) | Native access for mods/libs | LGPL-2.1 or Apache-2.0 | **Verify** |
+| `libunpack200.so` (OpenJDK) | Pack200 | GPLv2 + Classpath Exception | **Verify** |
+| Vulkan timeline semaphore layer | Zink support | Apache-2.0 (Khronos) | **Verify** |
 | LTW (MojoLauncher/LTW) | Alternative renderer | See its repository | **Verify** |
 | Fabric/Quilt/Forge/NeoForge/OptiFine metadata & installers | Downloaded at user request | Each project's own terms; **OptiFine** terms restrict redistribution (the app only links to / downloads from the official site) | Verify |
 | Spirit helper mods (`spirit-nametag`, `spirit-fps`) | Written for Spirit Launcher | Same licence as this repository (LGPL-3.0), copyright AV Studios | Owner decision |

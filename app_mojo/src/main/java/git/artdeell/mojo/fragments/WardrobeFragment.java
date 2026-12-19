@@ -170,7 +170,10 @@ public class WardrobeFragment extends Fragment {
         SwitchCompat autoSkin = view.findViewById(R.id.spirit_autoskin_switch);
         autoSkin.setChecked(LauncherPreferences.DEFAULT_PREF.getBoolean(PREF_AUTO_SKIN, true));
         autoSkin.setOnCheckedChangeListener((b, checked) -> {
-            LauncherPreferences.DEFAULT_PREF.edit().putBoolean(PREF_AUTO_SKIN, checked).apply();
+            // Switching the option is also the way to take back or renew the upload consent: off = never upload,
+            // on = ask again the next time a skin would be uploaded
+            LauncherPreferences.DEFAULT_PREF.edit().putBoolean(PREF_AUTO_SKIN, checked)
+                    .putString("spiritSkinUploadConsent", checked ? "" : "no").apply();
             refreshCompat();
             if(checked && (mUrl == null || mUrl.isEmpty())) {
                 git.artdeell.mojo.utils.SpiritToast.makeText(requireContext(), R.string.spirit_autoskin_no_url, Toast.LENGTH_LONG).show();
