@@ -117,6 +117,16 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // This activity can be reached without a game to run: from the "game is running" notification after the
+        // game died, or when this :game process outlived its game. Without this check it used to start the service,
+        // fail on the missing launch extras and leave the notification behind (and a dirty process that made the
+        // next Play close at once).
+        Bundle launchExtras = getIntent() != null ? getIntent().getExtras() : null;
+        boolean freshLaunch = launchExtras != null && launchExtras.containsKey(INTENT_LAUNCH_VERSION);
+        if(!GameRunner.isGameRunning() && (!freshLaunch || GameRunner.wasGameStarted())) {
+            abandonStaleGame();
+            return;
+        }
         instance = Instances.loadSelectedInstance();
         account = Accounts.getCurrent();
         if(instance == null) {
@@ -655,8 +665,22 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
         super.onStop();
     }
 
+    /** Drops the leftover notification/service, returns to the launcher and discards this process. */
+    private void abandonStaleGame() {
+        try {
+            stopService(new Intent(this, GameService.class));
+            Tools.restartLauncherActivity(this);
+        } catch (Throwable ignored) { /* the process is going away either way */ }
+        finish();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     @Override
     protected void onDestroy() {
+        // Activity gone for good and no game behind it: do not leave the foreground notification around
+        if(isFinishing() && !GameRunner.isGameRunning()) {
+            try { stopService(new Intent(this, GameService.class)); } catch (Throwable ignored) { }
+        }
         Tools.MAIN_HANDLER.removeCallbacks(mHideLoadingRetry);
         mStatsExecutor.shutdownNow();
         EchoGuard.stop(this);
@@ -711,7 +735,12 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
         Logger.appendToLog("--------- Starting game with Launcher Debug!");
         Tools.printLauncherInfo(versionId, instance.getLaunchArgs(), mGameRenderer.getCurrentRenderer(), instance.selectedRuntime, this);
         JREUtils.redirectAndPrintJRELog();
-        GameRunner.launchGame(this, account, instance, versionId, classpath, mGameRenderer);
+        GameRunner.setGameRunning(true);
+        try {
+            GameRunner.launchGame(this, account, instance, versionId, classpath, mGameRenderer);
+        } finally {
+            GameRunner.setGameRunning(false);
+        }
         //Note that we actually stall in the above function, even if the game crashes. But let's be safe.
         Tools.runOnUiThread(()-> mServiceBinder.isActive = false);
     }
