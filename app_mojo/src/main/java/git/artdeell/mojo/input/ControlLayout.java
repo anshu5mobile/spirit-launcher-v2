@@ -464,6 +464,22 @@ public class ControlLayout extends FrameLayout {
         return imeInsets.bottom != 0 || imeInsets.left != 0 || imeInsets.top != 0 || imeInsets.right != 0;
     }
 
+	private Boolean mUnbufferedTouch;
+
+	/**
+	 * Asks Android to hand over touch moves as they arrive instead of batching them to the next frame. Looking around and
+	 * stick/button presses then lag one frame less. Can be turned off with the "spiritLowLatencyTouch" preference.
+	 */
+	@Override
+	public boolean dispatchTouchEvent(MotionEvent ev) {
+		if(ev.getActionMasked() == MotionEvent.ACTION_DOWN && !mModifiable) {
+			if(mUnbufferedTouch == null)
+				mUnbufferedTouch = LauncherPreferences.DEFAULT_PREF.getBoolean("spiritLowLatencyTouch", true);
+			if(mUnbufferedTouch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) requestUnbufferedDispatch(ev);
+		}
+		return super.dispatchTouchEvent(ev);
+	}
+
 	@SuppressLint("ClickableViewAccessibility")
 	@Override
 	public boolean onTouchEvent(MotionEvent event) {
