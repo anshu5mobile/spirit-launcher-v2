@@ -48,6 +48,7 @@ public class ContextAwareDoneListener implements MoJsonExtras.DoneListener, Cont
     @Override
     public void executeWithActivity(Activity activity) {
         try {
+            git.artdeell.mojo.utils.jre.StaleGameProcess.killBeforeStart(activity);
             Intent gameStartIntent = createGameStartIntent(activity);
             activity.startActivity(gameStartIntent);
             activity.finish();

@@ -148,6 +148,18 @@ public class GameRunner {
         }
     }
 
+    // Lives in the :game process only. It tells a real running game apart from a leftover service/notification.
+    private static volatile boolean sGameRunning;
+    private static volatile boolean sGameEverStarted;
+
+    public static boolean isGameRunning() { return sGameRunning; }
+    /** True once a JVM was started in this process: a Java VM cannot be created twice in one process. */
+    public static boolean wasGameStarted() { return sGameEverStarted; }
+    public static void setGameRunning(boolean running) {
+        sGameRunning = running;
+        if(running) sGameEverStarted = true;
+    }
+
     public static void launchGame(final AppCompatActivity activity, Account account,
                                   Instance instance, String versionId, File[] classpath, GameRenderer gameRenderer) throws Throwable {
         if(!performAuthPing(activity, account)) account = account.toLocal();
