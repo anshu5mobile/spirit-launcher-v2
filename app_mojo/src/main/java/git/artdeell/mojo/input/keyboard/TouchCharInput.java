@@ -45,7 +45,34 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
     @Override
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
-        disable();
+        // Only when the window LOSES focus. It used to disable on every change, so when the window got focus back
+        // (keyboard animation, drawer, dialog closing) the keyboard that had just been asked for was shut again.
+        if(!hasWindowFocus) disable();
+    }
+
+    private int mShowTries;
+    private final Runnable mShowKeyboard = new Runnable() {
+        @Override
+        public void run() {
+            if(!isEnabled()) return;
+            if(!isShown() || !hasFocus()) {
+                // The view was made visible a moment ago: wait until it is laid out and focused
+                if(!hasFocus()) requestFocus();
+                if(mShowTries++ < 6) postDelayed(this, 40);
+                return;
+            }
+            InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
+            if(imm == null) return;
+            // 0 = explicit request. SHOW_IMPLICIT is refused when the user closed the keyboard once before.
+            if(!imm.showSoftInput(TouchCharInput.this, 0) && mShowTries++ < 6) postDelayed(this, 60);
+        }
+    };
+
+    /** Shows the keyboard once the view can really take it, and retries a few times if the system says no */
+    private void showKeyboardReliably() {
+        removeCallbacks(mShowKeyboard);
+        mShowTries = 0;
+        post(mShowKeyboard);
     }
 
     /**
@@ -66,14 +93,13 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
      * Toggle on and off the soft keyboard, depending of the state
      */
     public void switchKeyboardState(){
-        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
         // Allow, regardless of whether or not a hardware keyboard is declared
         if(hasFocus()){
             clear();
             disable();
         }else{
             enable();
-            imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
+            showKeyboardReliably();
         }
     }
 
@@ -81,13 +107,12 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
      * Force keyboard state
      */
     public void setKeyboardState(boolean state){
-        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
         if(!state){
             clear();
             disable();
         }else{
             enable();
-            imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
+            showKeyboardReliably();
         }
     }
 
@@ -118,6 +143,7 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
 
     /** Lose ability to exist, take focus and have some text being input */
     public void disable(){
+        removeCallbacks(mShowKeyboard);
         clear();
         setVisibility(GONE);
         clearFocus();

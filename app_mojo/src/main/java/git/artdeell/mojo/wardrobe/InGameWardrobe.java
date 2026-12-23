@@ -189,6 +189,11 @@ public final class InGameWardrobe {
      */
     @Nullable
     private static String reload(String skinPath, String capePath) {
+        // Only Fabric instances carry the helper mod. Without it nobody would answer, and the player would wait
+        // four seconds for nothing before being told to rejoin.
+        git.artdeell.mojo.instances.Instance running = git.artdeell.mojo.instances.Instances.loadSelectedInstance();
+        String vid = running == null ? null : running.versionId;
+        if(vid == null || !vid.toLowerCase(java.util.Locale.ROOT).contains("fabric")) return null;
         File flag = flagFile();
         File ack = new File(flag.getPath() + ".ack");
         try {
