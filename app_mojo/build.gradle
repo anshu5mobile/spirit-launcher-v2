@@ -123,13 +123,14 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix '.debug'
+            // Debug builds keep the original package id (set in androidComponents below) so they update the
+            // existing debug install instead of installing as a second app.
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.customDebug
-            resValue 'string', 'application_package', 'com.avstudios.spiritlauncher.debug'
-            resValue 'string', 'storageProviderAuthorities', 'com.avstudios.spiritlauncher.scoped.gamefolder.debug'
+            resValue 'string', 'application_package', 'git.artdeell.mjlaunch.debug'
+            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.scoped.gamefolder.debug'
         }
         proguard {
             initWith debug
@@ -160,6 +161,9 @@ android {
         // Play Store build: bundleFullSpiritPlay. Uses the Spirit upload key and removes in-app APK installing.
         spiritPlay {
             initWith release
+            // Google Play needs 16 KB aligned libraries; the prebuilt x86_64 spirv-cross library is not.
+            // Phones are arm64/armv7, so the Play build ships those two only.
+            ndk { abiFilters.clear(); abiFilters.addAll(["arm64-v8a", "armeabi-v7a"]) }
             signingConfig signingConfigs.spiritUpload
             matchingFallbacks += List.of("release")
         }
@@ -370,4 +374,14 @@ dependencies {
     // implementation 'net.sourceforge.streamsupport:streamsupport-cfuture:1.7.0'
 
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
+}
+
+
+androidComponents {
+    // proguard / proguardNoDebug inherit the debug resValues, so they need the same package id
+    ["debug", "proguard", "proguardNoDebug"].each { type ->
+        onVariants(selector().withBuildType(type)) { variant ->
+            variant.applicationId.set("git.artdeell.mjlaunch.debug")
+        }
+    }
 }
