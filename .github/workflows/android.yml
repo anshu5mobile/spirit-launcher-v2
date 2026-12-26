@@ -26,8 +26,8 @@ jobs:
         continue-on-error: true
         with:
           repo: MojoLauncher/LTW
-          workflow: android.yml
-          workflow_conclusion: success
+          # Same OpenLTW build that run #149 (a6ba851) used, so this rebuild matches #149
+          run_id: 51175004612
           name: output-aar
           path: app_mojo/libs
 
