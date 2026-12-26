@@ -134,7 +134,20 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
             finish();
             return;
         }
-        mGameRenderer = new GameRenderer(instance.getLaunchRenderer());
+        String launchRenderer = instance.getLaunchRenderer();
+        git.artdeell.mojo.game.renderer.RenderSpec chosenSpec = GameRenderer.getKnownRenderer(launchRenderer);
+        if(chosenSpec == null || !chosenSpec.compatibleDevice(this)) {
+            // The saved renderer is not usable in this build (for example Mesa libraries missing from the APK).
+            // Starting it anyway ends in "EGL: Failed to find support for OpenGL ES 2" and no window, so use a renderer that is present.
+            // OpenLTW first (modern Minecraft/Sodium need GL 3.x), GL4ES only when LTW is missing too
+            git.artdeell.mojo.game.renderer.RenderSpec ltw = GameRenderer.getKnownRenderer(git.artdeell.mojo.game.renderer.def.Renderers.LTW_RENDERER);
+            String fallback = ltw != null && ltw.compatibleDevice(this)
+                    ? git.artdeell.mojo.game.renderer.def.Renderers.LTW_RENDERER
+                    : git.artdeell.mojo.game.renderer.def.Renderers.GL4ES_RENDERER;
+            Logger.appendToLog("Warning: renderer \"" + launchRenderer + "\" is not available in this build, using " + fallback + " instead");
+            launchRenderer = fallback;
+        }
+        mGameRenderer = new GameRenderer(launchRenderer);
 
         if(!PREF_ZINK_PREFER_SYSTEM_DRIVER) {
             mGameRenderer.overrideVulkanDriver();
