@@ -26,8 +26,9 @@ jobs:
         continue-on-error: true
         with:
           repo: MojoLauncher/LTW
-          workflow: android.yml
-          workflow_conclusion: success
+          # Pinned to the OpenLTW build that CI run #144 used (12 Dec). Builds from #145 on pulled a newer LTW
+          # and the game stopped getting a window (EGL: Failed to find support for OpenGL ES 2).
+          run_id: 49023392262
           name: output-aar
           path: app_mojo/libs
 
